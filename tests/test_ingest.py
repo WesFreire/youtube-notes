@@ -272,6 +272,124 @@ def test_metadata_failure_uses_video_id_and_warns(req, make_service, workdir):
     assert result.warning == f"Warning: could not fetch video metadata for {VIDEO_ID}"
 
 
+def _documents():
+    from youtube_notes.ingest.models import MetadataDocument, TranscriptDocument
+
+    transcript = TranscriptDocument(**VALID_TRANSCRIPT)
+    metadata = MetadataDocument(
+        video_id=VIDEO_ID, source_url=WATCH_URL, title="New", channel="New"
+    )
+    return transcript, metadata
+
+
+def _leftovers(root):
+    return sorted(p.name for p in root.iterdir() if p.name.startswith((".tmp-", ".bak-")))
+
+
+@pytest.mark.parametrize("fail_at", ["write", "validate", "rename"])
+@pytest.mark.parametrize("req", ["ING-20"])
+def test_failed_write_leaves_no_output_directory(req, fail_at, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from youtube_notes.ingest import store
+
+    def boom(*args, **kwargs):
+        raise OSError(fail_at)
+
+    if fail_at == "write":
+        original = Path.write_text
+
+        def write_text(self, data, *a, **k):
+            if self.name == "metadata.json":
+                raise OSError(fail_at)
+            return original(self, data, *a, **k)
+
+        monkeypatch.setattr(Path, "write_text", write_text)
+    elif fail_at == "validate":
+        monkeypatch.setattr(store, "load_transcript", boom)
+    else:
+        monkeypatch.setattr(Path, "rename", boom)
+
+    root = tmp_path / "output"
+    with pytest.raises(OSError):
+        store.TranscriptStore(root).write(*_documents(), force=False)
+
+    assert not (root / VIDEO_ID).exists()
+    assert _leftovers(root) == []
+
+
+@pytest.mark.parametrize("req", ["ING-20"])
+def test_failed_force_write_restores_previous_output(req, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from youtube_notes.ingest import store
+
+    root = tmp_path / "output"
+    old = root / VIDEO_ID
+    old.mkdir(parents=True)
+    (old / "transcript.json").write_text("old transcript")
+
+    original = Path.rename
+
+    def rename(self, target):
+        if self.name.startswith(".tmp-"):
+            raise OSError("rename failed")
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+    with pytest.raises(OSError):
+        store.TranscriptStore(root).write(*_documents(), force=True)
+
+    assert (old / "transcript.json").read_text() == "old transcript"
+    assert _leftovers(root) == []
+
+
+@pytest.mark.parametrize("req", ["ING-21"])
+def test_force_write_leaves_no_backup_after_success(req, tmp_path):
+    from youtube_notes.ingest.store import TranscriptStore, load_metadata
+
+    root = tmp_path / "output"
+    (root / VIDEO_ID).mkdir(parents=True)
+    (root / VIDEO_ID / "metadata.json").write_text("old")
+
+    TranscriptStore(root).write(*_documents(), force=True)
+
+    assert load_metadata(root / VIDEO_ID / "metadata.json").title == "New"
+    assert _leftovers(root) == []
+
+
+@pytest.mark.parametrize("req", ["ING-12"])
+def test_store_refuses_destination_created_before_publish(req, tmp_path):
+    from youtube_notes.ingest.store import OutputExists, TranscriptStore
+
+    root = tmp_path / "output"
+    (root / VIDEO_ID).mkdir(parents=True)
+    (root / VIDEO_ID / "metadata.json").write_text("other run")
+
+    with pytest.raises(OutputExists):
+        TranscriptStore(root).write(*_documents(), force=False)
+
+    assert (root / VIDEO_ID / "metadata.json").read_text() == "other run"
+    assert _leftovers(root) == []
+
+
+@pytest.mark.parametrize("req", ["ING-20"])
+def test_concurrent_write_for_same_video_is_refused(req, tmp_path):
+    import fcntl
+
+    from youtube_notes.ingest.store import StoreLocked, TranscriptStore
+
+    root = tmp_path / "output"
+    root.mkdir()
+    with open(root / f".lock-{VIDEO_ID}", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(StoreLocked):
+            TranscriptStore(root).write(*_documents(), force=False)
+
+    assert not (root / VIDEO_ID).exists()
+
+
 @pytest.mark.parametrize("req", ["ING-04"])
 def test_fetched_video_id_mismatch_writes_nothing(req, make_service, workdir):
     from fakes import FakeCaptionClient

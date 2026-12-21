@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 
 from youtube_notes.ingest.captions import (
+    AgeRestricted,
     CaptionClient,
     NoTranscript,
     RequestBlocked,
+    TranscriptsDisabled,
     VideoUnavailable,
 )
 from youtube_notes.ingest.metadata import MetadataClient
@@ -13,8 +15,10 @@ from youtube_notes.ingest.models import (
     TranscriptDocument,
     VideoMetadata,
 )
-from youtube_notes.ingest.store import TranscriptStore
+from youtube_notes.ingest.store import OutputExists, TranscriptStore
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
+
+INGEST_FAILED = "Ingest failed"
 
 
 class LanguageNotFound(LookupError):
@@ -45,6 +49,28 @@ class IngestResult:
     error_message: str | None = None
 
 
+def _failure(message: str) -> IngestResult:
+    return IngestResult(ok=False, error_message=message)
+
+
+def _caption_error_message(
+    error: Exception, video_id: str, language: str | None
+) -> str:
+    if isinstance(error, LanguageNotFound):
+        return f"No transcript available for language {language} on video {video_id}"
+    if isinstance(error, NoTranscript):
+        return f"No transcript available for video {video_id}"
+    if isinstance(error, RequestBlocked):
+        return "YouTube blocked the transcript request from this network"
+    if isinstance(error, VideoUnavailable):
+        return f"Video {video_id} is unavailable"
+    if isinstance(error, TranscriptsDisabled):
+        return f"Transcripts are disabled for video {video_id}"
+    if isinstance(error, AgeRestricted):
+        return f"Video {video_id} is age-restricted and transcripts cannot be fetched"
+    return INGEST_FAILED
+
+
 class IngestService:
     def __init__(
         self,
@@ -60,44 +86,25 @@ class IngestService:
         try:
             video_id = parse_video_id(url)
         except InvalidVideoUrl:
-            return IngestResult(ok=False, error_message="Invalid YouTube video URL")
+            return _failure("Invalid YouTube video URL")
+        exists_message = (
+            f"Output already exists: ./output/{video_id} (pass --force to overwrite)"
+        )
         if self.store.exists(video_id) and not force:
-            return IngestResult(
-                ok=False,
-                error_message=(
-                    f"Output already exists: ./output/{video_id} "
-                    "(pass --force to overwrite)"
-                ),
-            )
-        no_transcript = f"No transcript available for video {video_id}"
+            return _failure(exists_message)
+
         try:
             track = select_track(self.captions.list_tracks(video_id), language)
             fetched = self.captions.fetch_track(
                 video_id, track.language_code, track.is_generated
             )
-        except LanguageNotFound:
-            return IngestResult(
-                ok=False,
-                error_message=(
-                    f"No transcript available for language {language} "
-                    f"on video {video_id}"
-                ),
-            )
-        except NoTranscript:
-            return IngestResult(ok=False, error_message=no_transcript)
-        except RequestBlocked:
-            return IngestResult(
-                ok=False,
-                error_message="YouTube blocked the transcript request from this network",
-            )
-        except VideoUnavailable:
-            return IngestResult(
-                ok=False, error_message=f"Video {video_id} is unavailable"
-            )
+        except Exception as error:
+            return _failure(_caption_error_message(error, video_id, language))
         if not fetched.snippets:
-            return IngestResult(ok=False, error_message=no_transcript)
+            return _failure(f"No transcript available for video {video_id}")
         if fetched.video_id != video_id:
-            return IngestResult(ok=False, error_message="Ingest failed")
+            return _failure(INGEST_FAILED)
+
         meta = self.metadata.fetch(video_id)
         warning = None
         if meta is None:
@@ -110,7 +117,12 @@ class IngestService:
             title=meta.title,
             channel=meta.channel,
         )
-        self.store.write(transcript, metadata, force)
+        try:
+            self.store.write(transcript, metadata, force)
+        except OutputExists:
+            return _failure(exists_message)
+        except Exception:
+            return _failure(INGEST_FAILED)
         return IngestResult(
             ok=True, output_dir=f"./output/{video_id}", warning=warning
         )

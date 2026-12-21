@@ -192,6 +192,46 @@ def test_zero_snippets_reports_no_transcript(req, use_service, workdir):
     assert result.stderr == f"No transcript available for video {VIDEO_ID}\n"
 
 
+@pytest.mark.parametrize("req", ["ING-17"])
+def test_disabled_transcripts_report_disabled(req, use_service, workdir):
+    from youtube_notes.ingest.captions import TranscriptsDisabled
+
+    result = _run_failing(use_service, workdir, error=TranscriptsDisabled())
+
+    assert result.stderr == f"Transcripts are disabled for video {VIDEO_ID}\n"
+
+
+@pytest.mark.parametrize("req", ["ING-18"])
+def test_age_restricted_video_reports_age_restriction(req, use_service, workdir):
+    from youtube_notes.ingest.captions import AgeRestricted
+
+    result = _run_failing(use_service, workdir, error=AgeRestricted())
+
+    assert result.stderr == (
+        f"Video {VIDEO_ID} is age-restricted and transcripts cannot be fetched\n"
+    )
+
+
+@pytest.mark.parametrize("req", ["ING-20"])
+def test_failure_during_write_exits_one_and_leaves_no_output(
+    req, use_service, workdir, monkeypatch
+):
+    from youtube_notes.ingest import store
+
+    def broken(path):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "load_metadata", broken)
+    use_service()
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Ingest failed\n"
+    assert result.stdout == ""
+    assert not (workdir / "output" / VIDEO_ID).exists()
+
+
 @pytest.mark.parametrize("req", ["ING-02"])
 def test_cli_writes_both_files_under_output_video_id(req, use_service, workdir):
     use_service()

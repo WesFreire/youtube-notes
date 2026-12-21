@@ -1,7 +1,18 @@
+import fcntl
+import os
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 from youtube_notes.ingest.models import MetadataDocument, TranscriptDocument
+
+
+class OutputExists(Exception):
+    pass
+
+
+class StoreLocked(Exception):
+    pass
 
 
 def load_transcript(path: Path) -> TranscriptDocument:
@@ -22,15 +33,46 @@ class TranscriptStore:
     def exists(self, video_id: str) -> bool:
         return self.path_for(video_id).exists()
 
+    @contextmanager
+    def _lock(self, video_id: str):
+        with open(self.root / f".lock-{video_id}", "w") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as e:
+                raise StoreLocked(video_id) from e
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
     def write(
         self, transcript: TranscriptDocument, metadata: MetadataDocument, force: bool
     ) -> Path:
-        target = self.path_for(transcript.video_id)
-        if force and target.exists():
-            shutil.rmtree(target)
-        target.mkdir(parents=True, exist_ok=True)
-        (target / "transcript.json").write_text(transcript.model_dump_json(indent=2))
-        (target / "metadata.json").write_text(metadata.model_dump_json(indent=2))
-        load_transcript(target / "transcript.json")
-        load_metadata(target / "metadata.json")
+        video_id = transcript.video_id
+        target = self.path_for(video_id)
+        self.root.mkdir(parents=True, exist_ok=True)
+        with self._lock(video_id):
+            if target.exists() and not force:
+                raise OutputExists(video_id)
+            tmp = self.root / f".tmp-{video_id}-{os.getpid()}"
+            backup = self.root / f".bak-{video_id}-{os.getpid()}"
+            moved_old = False
+            try:
+                tmp.mkdir()
+                (tmp / "transcript.json").write_text(transcript.model_dump_json(indent=2))
+                (tmp / "metadata.json").write_text(metadata.model_dump_json(indent=2))
+                load_transcript(tmp / "transcript.json")
+                load_metadata(tmp / "metadata.json")
+                if target.exists():
+                    target.rename(backup)
+                    moved_old = True
+                tmp.rename(target)
+            except BaseException:
+                shutil.rmtree(tmp, ignore_errors=True)
+                if moved_old:
+                    shutil.rmtree(target, ignore_errors=True)
+                    backup.rename(target)
+                raise
+            if moved_old:
+                shutil.rmtree(backup, ignore_errors=True)
         return target

@@ -54,6 +54,14 @@ VID = "dQw4w9WgXcQ"
             captions.VideoUnavailable,
             id="ING-16-VideoUnavailable",
         ),
+        pytest.param(
+            yta.TranscriptsDisabled(VID),
+            captions.TranscriptsDisabled,
+            id="ING-17-TranscriptsDisabled",
+        ),
+        pytest.param(
+            yta.AgeRestricted(VID), captions.AgeRestricted, id="ING-18-AgeRestricted"
+        ),
     ],
 )
 @pytest.mark.parametrize("method", ["list_tracks", "fetch_track"])

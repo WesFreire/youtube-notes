@@ -19,6 +19,32 @@ class RequestBlocked(CaptionError):
     pass
 
 
+class TranscriptsDisabled(CaptionError):
+    pass
+
+
+class AgeRestricted(CaptionError):
+    pass
+
+
+class CaptionTimeout(CaptionError):
+    pass
+
+
+CAPTION_TIMEOUT_SECONDS = 30
+
+
+def _timeout_session():
+    import requests
+
+    class TimeoutSession(requests.Session):
+        def request(self, *args, **kwargs):
+            kwargs.setdefault("timeout", CAPTION_TIMEOUT_SECONDS)
+            return super().request(*args, **kwargs)
+
+    return TimeoutSession()
+
+
 class CaptionClient(Protocol):
     def list_tracks(self, video_id: str) -> list[CaptionTrack]: ...
 
@@ -29,10 +55,17 @@ class CaptionClient(Protocol):
 
 def _map_library_errors(func):
     def wrapper(*args, **kwargs):
+        import requests
         import youtube_transcript_api as yta
 
         try:
             return func(*args, **kwargs)
+        except requests.Timeout as e:
+            raise CaptionTimeout() from e
+        except yta.TranscriptsDisabled as e:
+            raise TranscriptsDisabled() from e
+        except yta.AgeRestricted as e:
+            raise AgeRestricted() from e
         except yta.NoTranscriptFound as e:
             raise NoTranscript() from e
         except yta.RequestBlocked as e:
@@ -48,7 +81,7 @@ class YoutubeCaptionClient:
         if api is None:
             from youtube_transcript_api import YouTubeTranscriptApi
 
-            api = YouTubeTranscriptApi()
+            api = YouTubeTranscriptApi(http_client=_timeout_session())
         self._api = api
 
     @_map_library_errors

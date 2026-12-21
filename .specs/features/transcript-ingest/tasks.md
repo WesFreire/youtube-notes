@@ -15,7 +15,7 @@
 - [x] **S4** Write metadata from oEmbed, including the metadata-failure warning path - ING-09, ING-10, ING-25
 - [x] **S5** Reject bad URLs, playlists, and existing output unless `--force` - ING-12, ING-13, ING-21, ING-24
 - [x] **S6** Fail closed on missing, empty, blocked, or unavailable captions - ING-14, ING-15, ING-16, ING-19
-- [ ] **S7** Fail closed on disabled or age-restricted captions, and publish atomically - ING-17, ING-18, ING-20
+- [x] **S7** Fail closed on disabled or age-restricted captions, and publish atomically - ING-17, ING-18, ING-20
 
 ## Handoff
 
