@@ -140,6 +140,58 @@ def test_playlist_url_without_video_id_is_rejected(req, url, use_service, workdi
     assert not (workdir / "output").exists()
 
 
+def _run_failing(use_service, workdir, **fake_kwargs):
+    from fakes import FakeCaptionClient
+
+    use_service(captions=FakeCaptionClient(**fake_kwargs))
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert not (workdir / "output" / VIDEO_ID).exists()
+    return result
+
+
+@pytest.mark.parametrize("req", ["ING-14"])
+def test_no_tracks_listed_reports_no_transcript(req, use_service, workdir):
+    result = _run_failing(use_service, workdir, tracks=[])
+
+    assert result.stderr == f"No transcript available for video {VIDEO_ID}\n"
+
+
+@pytest.mark.parametrize("req", ["ING-14"])
+def test_no_transcript_error_reports_no_transcript(req, use_service, workdir):
+    from youtube_notes.ingest.captions import NoTranscript
+
+    result = _run_failing(use_service, workdir, error=NoTranscript())
+
+    assert result.stderr == f"No transcript available for video {VIDEO_ID}\n"
+
+
+@pytest.mark.parametrize("req", ["ING-15"])
+def test_blocked_request_reports_blocked(req, use_service, workdir):
+    from youtube_notes.ingest.captions import RequestBlocked
+
+    result = _run_failing(use_service, workdir, error=RequestBlocked())
+
+    assert result.stderr == "YouTube blocked the transcript request from this network\n"
+
+
+@pytest.mark.parametrize("req", ["ING-16"])
+def test_unavailable_video_reports_unavailable(req, use_service, workdir):
+    from youtube_notes.ingest.captions import VideoUnavailable
+
+    result = _run_failing(use_service, workdir, error=VideoUnavailable())
+
+    assert result.stderr == f"Video {VIDEO_ID} is unavailable\n"
+
+
+@pytest.mark.parametrize("req", ["ING-19"])
+def test_zero_snippets_reports_no_transcript(req, use_service, workdir):
+    result = _run_failing(use_service, workdir, snippets=[])
+
+    assert result.stderr == f"No transcript available for video {VIDEO_ID}\n"
+
+
 @pytest.mark.parametrize("req", ["ING-02"])
 def test_cli_writes_both_files_under_output_video_id(req, use_service, workdir):
     use_service()

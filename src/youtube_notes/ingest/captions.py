@@ -3,6 +3,22 @@ from typing import Protocol
 from youtube_notes.ingest.models import CaptionTrack, FetchedCaptions, Snippet
 
 
+class CaptionError(Exception):
+    pass
+
+
+class NoTranscript(CaptionError):
+    pass
+
+
+class VideoUnavailable(CaptionError):
+    pass
+
+
+class RequestBlocked(CaptionError):
+    pass
+
+
 class CaptionClient(Protocol):
     def list_tracks(self, video_id: str) -> list[CaptionTrack]: ...
 
@@ -11,21 +27,31 @@ class CaptionClient(Protocol):
     ) -> FetchedCaptions: ...
 
 
+def _map_library_errors(func):
+    def wrapper(*args, **kwargs):
+        import youtube_transcript_api as yta
+
+        try:
+            return func(*args, **kwargs)
+        except yta.NoTranscriptFound as e:
+            raise NoTranscript() from e
+        except yta.RequestBlocked as e:
+            raise RequestBlocked() from e
+        except (yta.VideoUnavailable, yta.InvalidVideoId) as e:
+            raise VideoUnavailable() from e
+
+    return wrapper
+
+
 class YoutubeCaptionClient:
-    def __init__(self) -> None:
-        from youtube_transcript_api import YouTubeTranscriptApi
+    def __init__(self, api=None) -> None:
+        if api is None:
+            from youtube_transcript_api import YouTubeTranscriptApi
 
-        self._api = YouTubeTranscriptApi()
+            api = YouTubeTranscriptApi()
+        self._api = api
 
-    def _find(self, video_id: str, language_code: str, is_generated: bool):
-        for transcript in self._api.list(video_id):
-            if (
-                transcript.language_code == language_code
-                and transcript.is_generated == is_generated
-            ):
-                return transcript
-        raise LookupError(f"{video_id}:{language_code}")
-
+    @_map_library_errors
     def list_tracks(self, video_id: str) -> list[CaptionTrack]:
         return [
             CaptionTrack(
@@ -36,10 +62,21 @@ class YoutubeCaptionClient:
             for t in self._api.list(video_id)
         ]
 
+    @_map_library_errors
     def fetch_track(
         self, video_id: str, language_code: str, is_generated: bool
     ) -> FetchedCaptions:
-        fetched = self._find(video_id, language_code, is_generated).fetch()
+        transcript = next(
+            (
+                t
+                for t in self._api.list(video_id)
+                if t.language_code == language_code and t.is_generated == is_generated
+            ),
+            None,
+        )
+        if transcript is None:
+            raise NoTranscript()
+        fetched = transcript.fetch()
         return FetchedCaptions(
             video_id=fetched.video_id,
             language=fetched.language,

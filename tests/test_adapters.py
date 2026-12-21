@@ -4,7 +4,9 @@ from contextlib import contextmanager
 from urllib.error import HTTPError
 
 import pytest
+import youtube_transcript_api as yta
 
+from youtube_notes.ingest import captions
 from youtube_notes.ingest.metadata import YoutubeOEmbedClient
 
 
@@ -20,6 +22,47 @@ def _opener(body: bytes | None = None, error: Exception | None = None):
 
     open_.calls = calls
     return open_
+
+
+class _RaisingApi:
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def list(self, video_id):
+        raise self.error
+
+
+VID = "dQw4w9WgXcQ"
+
+
+@pytest.mark.parametrize(
+    ("library_error", "domain_error"),
+    [
+        pytest.param(
+            yta.NoTranscriptFound(VID, ["en"], None),
+            captions.NoTranscript,
+            id="ING-14-NoTranscriptFound",
+        ),
+        pytest.param(
+            yta.RequestBlocked(VID), captions.RequestBlocked, id="ING-15-RequestBlocked"
+        ),
+        pytest.param(
+            yta.IpBlocked(VID), captions.RequestBlocked, id="ING-15-IpBlocked"
+        ),
+        pytest.param(
+            yta.VideoUnavailable(VID),
+            captions.VideoUnavailable,
+            id="ING-16-VideoUnavailable",
+        ),
+    ],
+)
+@pytest.mark.parametrize("method", ["list_tracks", "fetch_track"])
+def test_caption_client_maps_library_errors(method, library_error, domain_error):
+    client = captions.YoutubeCaptionClient(api=_RaisingApi(library_error))
+    args = (VID,) if method == "list_tracks" else (VID, "en", False)
+
+    with pytest.raises(domain_error):
+        getattr(client, method)(*args)
 
 
 @pytest.mark.parametrize("req", ["ING-09"])

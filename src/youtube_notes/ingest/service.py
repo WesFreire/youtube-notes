@@ -1,6 +1,11 @@
 from dataclasses import dataclass
 
-from youtube_notes.ingest.captions import CaptionClient
+from youtube_notes.ingest.captions import (
+    CaptionClient,
+    NoTranscript,
+    RequestBlocked,
+    VideoUnavailable,
+)
 from youtube_notes.ingest.metadata import MetadataClient
 from youtube_notes.ingest.models import (
     CaptionTrack,
@@ -18,6 +23,8 @@ class LanguageNotFound(LookupError):
 
 def select_track(tracks: list[CaptionTrack], language: str | None) -> CaptionTrack:
     codes = [t.language_code for t in tracks]
+    if not codes and language is None:
+        raise NoTranscript()
     if language is not None:
         if language not in codes:
             raise LanguageNotFound(language)
@@ -62,8 +69,12 @@ class IngestService:
                     "(pass --force to overwrite)"
                 ),
             )
+        no_transcript = f"No transcript available for video {video_id}"
         try:
             track = select_track(self.captions.list_tracks(video_id), language)
+            fetched = self.captions.fetch_track(
+                video_id, track.language_code, track.is_generated
+            )
         except LanguageNotFound:
             return IngestResult(
                 ok=False,
@@ -72,9 +83,19 @@ class IngestService:
                     f"on video {video_id}"
                 ),
             )
-        fetched = self.captions.fetch_track(
-            video_id, track.language_code, track.is_generated
-        )
+        except NoTranscript:
+            return IngestResult(ok=False, error_message=no_transcript)
+        except RequestBlocked:
+            return IngestResult(
+                ok=False,
+                error_message="YouTube blocked the transcript request from this network",
+            )
+        except VideoUnavailable:
+            return IngestResult(
+                ok=False, error_message=f"Video {video_id} is unavailable"
+            )
+        if not fetched.snippets:
+            return IngestResult(ok=False, error_message=no_transcript)
         if fetched.video_id != video_id:
             return IngestResult(ok=False, error_message="Ingest failed")
         meta = self.metadata.fetch(video_id)
