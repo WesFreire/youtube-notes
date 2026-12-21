@@ -1,6 +1,6 @@
 # study-notes proofs
 
-**HEAD**: 07ad866
+**HEAD**: 02e739f
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 27 pass, 0 fail
@@ -54,5 +54,5 @@ tests/test_notes.py::test_failure_while_publishing_keeps_previous_pair[NOTE-21] 
 tests/test_notes.py::test_failure_while_publishing_leaves_no_new_files[NOTE-21] PASSED [ 99%]
 tests/test_notes.py::test_transcript_replaced_mid_run_publishes_nothing[NOTE-21] PASSED [100%]
 
-============================= 154 passed in 0.39s ==============================
+============================= 154 passed in 0.49s ==============================
 ```
