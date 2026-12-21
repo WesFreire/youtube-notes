@@ -10,7 +10,7 @@
 
 - [x] **S1** Read the saved transcript, get topics and a summary from a fake model, write `study_pack.json` and `notes.md`, print the notes path - NOTE-01, NOTE-02, NOTE-03, NOTE-04
   Where: `src/youtube_notes/notes/` (models, prompts, service, markdown, store), `src/youtube_notes/cli.py`, `tests/fakes.py`, `tests/test_notes.py`, `tests/test_cli.py`
-- [ ] **S2** Topic timestamps from real snippets, ascending order, transcript language, and the full Markdown layout - NOTE-05, NOTE-06, NOTE-07, NOTE-08
+- [x] **S2** Topic timestamps from real snippets, ascending order, transcript language, and the full Markdown layout - NOTE-05, NOTE-06, NOTE-07, NOTE-08
 - [ ] **S3** Chunk long transcripts, require every chunk to contribute, fail the run on a failed chunk, and summarize in stages - NOTE-09, NOTE-10, NOTE-11
 - [ ] **S4** Retry an invalid reply once with the error, then fail with nothing written - NOTE-12, NOTE-13
 - [ ] **S5** Environment settings and the OpenAI-compatible adapter with provider error messages - NOTE-14, NOTE-15, NOTE-16, NOTE-23
