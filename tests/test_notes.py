@@ -430,3 +430,90 @@ def test_study_pack_holds_every_field(req, make_notes_service, workdir):
             "examples": ["road maps"],
         }
     ]
+
+
+@pytest.mark.parametrize(
+    "environ,message",
+    [
+        ({"OPENAI_API_KEY": "k"}, "Set YOUTUBE_NOTES_MODEL to the model name"),
+        ({"OPENAI_API_KEY": "k", "YOUTUBE_NOTES_MODEL": "  "},
+         "Set YOUTUBE_NOTES_MODEL to the model name"),
+    ],
+)
+@pytest.mark.parametrize("req", ["NOTE-15"])
+def test_missing_model_setting_raises_its_message(req, environ, message):
+    from youtube_notes.notes.settings import MissingSetting, load_settings
+
+    with pytest.raises(MissingSetting, match="^" + message + "$"):
+        load_settings(environ)
+
+
+@pytest.mark.parametrize("key", [None, ""])
+@pytest.mark.parametrize("req", ["NOTE-16"])
+def test_missing_api_key_raises_its_message(req, key):
+    from youtube_notes.notes.settings import MissingSetting, load_settings
+
+    environ = {"YOUTUBE_NOTES_MODEL": "llama3"}
+    if key is not None:
+        environ["OPENAI_API_KEY"] = key
+
+    with pytest.raises(MissingSetting) as raised:
+        load_settings(environ)
+
+    assert str(raised.value) == (
+        "Set OPENAI_API_KEY (any value for local servers such as Ollama)"
+    )
+
+
+@pytest.mark.parametrize("req", ["NOTE-14"])
+def test_settings_read_model_key_and_base_url(req):
+    from youtube_notes.notes.settings import load_settings
+
+    settings = load_settings(
+        {"YOUTUBE_NOTES_MODEL": "llama3", "OPENAI_API_KEY": "ollama",
+         "OPENAI_BASE_URL": "http://localhost:11434/v1/"}
+    )
+
+    assert (settings.model, settings.api_key, settings.base_url) == (
+        "llama3", "ollama", "http://localhost:11434/v1/"
+    )
+    assert load_settings(
+        {"YOUTUBE_NOTES_MODEL": "m", "OPENAI_API_KEY": "k", "OPENAI_BASE_URL": ""}
+    ).base_url is None
+
+
+def _provider_errors():
+    from youtube_notes.notes.llm import (
+        LlmAuthRejected,
+        LlmFailed,
+        LlmRateLimited,
+        LlmTimeout,
+        LlmUnreachable,
+    )
+
+    return [
+        (LlmAuthRejected(), "The model provider rejected the API key"),
+        (LlmUnreachable(), "Could not reach the model provider"),
+        (LlmTimeout(), "The model provider timed out"),
+        (LlmRateLimited(), "The model provider rate-limited the request"),
+        (LlmFailed("model not found"),
+         "The model provider returned an error: model not found"),
+    ]
+
+
+@pytest.mark.parametrize("index", range(5))
+@pytest.mark.parametrize("req", ["NOTE-23"])
+def test_provider_error_fails_with_its_message_and_writes_nothing(
+    req, index, make_notes_service, workdir
+):
+    out = seed_ingest(workdir, snippets=_long_snippets())
+    error, message = _provider_errors()[index]
+    llm = FakeLlmClient([topics_reply(topic("A", 0.0)), error])
+
+    result = make_notes_service(llm, chunk_limit=100).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == message
+    assert len(llm.requests) == 2
+    assert not (out / "study_pack.json").exists()
+    assert not (out / "notes.md").exists()

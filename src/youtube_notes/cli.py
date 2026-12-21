@@ -24,7 +24,12 @@ service_factory: Callable[[], IngestService] = _default_service
 
 
 def _default_llm():
-    raise RuntimeError("no model client configured")
+    import os
+
+    from youtube_notes.notes.llm import OpenAICompatibleClient
+    from youtube_notes.notes.settings import load_settings
+
+    return OpenAICompatibleClient(load_settings(os.environ))
 
 
 def _default_notes_service() -> NotesService:

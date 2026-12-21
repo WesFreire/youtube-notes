@@ -100,3 +100,126 @@ def test_oembed_maps_title_and_author_name(req):
 @pytest.mark.parametrize("req", ["ING-25"])
 def test_oembed_failure_returns_none(req, opener):
     assert YoutubeOEmbedClient(opener).fetch("dQw4w9WgXcQ") is None
+
+
+class _FakeCompletions:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return self.response
+
+
+class _FakeOpenAI:
+    def __init__(self, completions):
+        self.chat = type("Chat", (), {"completions": completions})()
+
+
+def _settings(base_url=None):
+    from youtube_notes.notes.settings import LlmSettings
+
+    return LlmSettings(model="llama3", api_key="secret", base_url=base_url)
+
+
+def _response(content, finish_reason):
+    from types import SimpleNamespace
+
+    message = SimpleNamespace(content=content)
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=message, finish_reason=finish_reason)]
+    )
+
+
+@pytest.mark.parametrize("req", ["NOTE-14"])
+def test_llm_client_sends_chat_request_with_model_and_returns_reply(req):
+    from youtube_notes.notes.llm import LlmReply, OpenAICompatibleClient
+
+    completions = _FakeCompletions(_response('{"a": 1}', "stop"))
+    client = OpenAICompatibleClient(_settings(), client=_FakeOpenAI(completions))
+    messages = [{"role": "user", "content": "hi"}]
+
+    reply = client.complete(messages)
+
+    assert reply == LlmReply(content='{"a": 1}', finish_reason="stop")
+    assert completions.calls[0]["model"] == "llama3"
+    assert completions.calls[0]["messages"] == messages
+
+
+@pytest.mark.parametrize("req", ["NOTE-14"])
+def test_llm_client_uses_base_url_and_key_when_set(req):
+    from youtube_notes.notes.llm import OpenAICompatibleClient
+
+    client = OpenAICompatibleClient(_settings("http://localhost:11434/v1/"))
+
+    assert str(client.client.base_url) == "http://localhost:11434/v1/"
+    assert client.client.api_key == "secret"
+
+
+@pytest.mark.parametrize("req", ["NOTE-14"])
+def test_llm_client_uses_openai_default_without_base_url(req, monkeypatch):
+    from youtube_notes.notes.llm import OpenAICompatibleClient
+
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    client = OpenAICompatibleClient(_settings())
+
+    assert str(client.client.base_url) == "https://api.openai.com/v1/"
+
+
+def _request():
+    import httpx2
+
+    return httpx2.Request("POST", "http://localhost/v1/chat/completions")
+
+
+def _status_error(cls, status, message):
+    import httpx2
+
+    response = httpx2.Response(status, request=_request())
+    return cls(message, response=response, body=None)
+
+
+def _sdk_errors():
+    import openai
+
+    return {
+        "auth": (
+            _status_error(openai.AuthenticationError, 401, "bad key"),
+            "The model provider rejected the API key",
+        ),
+        "unreachable": (
+            openai.APIConnectionError(request=_request()),
+            "Could not reach the model provider",
+        ),
+        "timeout": (
+            openai.APITimeoutError(request=_request()),
+            "The model provider timed out",
+        ),
+        "rate": (
+            _status_error(openai.RateLimitError, 429, "slow down"),
+            "The model provider rate-limited the request",
+        ),
+        "other": (
+            _status_error(openai.BadRequestError, 400, "model 'x' not found"),
+            "The model provider returned an error: model 'x' not found",
+        ),
+    }
+
+
+@pytest.mark.parametrize("kind", ["auth", "unreachable", "timeout", "rate", "other"])
+@pytest.mark.parametrize("req", ["NOTE-23"])
+def test_llm_client_maps_sdk_errors_to_messages(req, kind):
+    from youtube_notes.notes.llm import LlmError, OpenAICompatibleClient
+
+    error, message = _sdk_errors()[kind]
+    completions = _FakeCompletions(error=error)
+    client = OpenAICompatibleClient(_settings(), client=_FakeOpenAI(completions))
+
+    with pytest.raises(LlmError) as raised:
+        client.complete([{"role": "user", "content": "hi"}])
+
+    assert raised.value.message == message

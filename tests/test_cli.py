@@ -258,3 +258,48 @@ def test_cli_writes_both_files_under_output_video_id(req, use_service, workdir):
     out = workdir / "output" / VIDEO_ID
     assert (out / "transcript.json").is_file()
     assert (out / "metadata.json").is_file()
+
+
+def _forbid_openai(monkeypatch):
+    import openai
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("no model client may be built")
+
+    monkeypatch.setattr(openai, "OpenAI", refuse)
+
+
+@pytest.mark.parametrize("req", ["NOTE-15"])
+def test_notes_without_model_setting_exits_one_without_request(
+    req, workdir, monkeypatch
+):
+    from conftest import seed_ingest
+
+    out = seed_ingest(workdir)
+    monkeypatch.delenv("YOUTUBE_NOTES_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    _forbid_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Set YOUTUBE_NOTES_MODEL to the model name\n"
+    assert not (out / "study_pack.json").exists()
+
+
+@pytest.mark.parametrize("req", ["NOTE-16"])
+def test_notes_without_api_key_exits_one_without_request(req, workdir, monkeypatch):
+    from conftest import seed_ingest
+
+    out = seed_ingest(workdir)
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "llama3")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    _forbid_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "Set OPENAI_API_KEY (any value for local servers such as Ollama)\n"
+    )
+    assert not (out / "study_pack.json").exists()

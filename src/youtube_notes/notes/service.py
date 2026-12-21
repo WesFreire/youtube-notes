@@ -6,7 +6,7 @@ from youtube_notes.ingest.models import Snippet
 from youtube_notes.ingest.store import load_metadata, load_transcript
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.chunks import CHUNK_CHARS, chunk_snippets
-from youtube_notes.notes.llm import LlmClient
+from youtube_notes.notes.llm import LlmClient, LlmError
 from youtube_notes.notes.markdown import render_markdown
 from youtube_notes.notes.models import ChunkNotes, PackSummary, StudyPack, Topic
 from youtube_notes.notes.prompts import (
@@ -17,6 +17,7 @@ from youtube_notes.notes.prompts import (
     summary_messages,
     topics_messages,
 )
+from youtube_notes.notes.settings import MissingSetting
 from youtube_notes.notes.store import NotesStore
 
 NOTES_FAILED = "Note generation failed"
@@ -107,6 +108,9 @@ class NotesService:
             return self._run(video_id, force)
         except InvalidStudyNotes:
             message = f"The model returned invalid study notes for video {video_id}"
+            return NotesResult(ok=False, error_message=message)
+        except (MissingSetting, LlmError) as error:
+            message = error.message if isinstance(error, LlmError) else str(error)
             return NotesResult(ok=False, error_message=message)
         except Exception:
             return NotesResult(ok=False, error_message=NOTES_FAILED)

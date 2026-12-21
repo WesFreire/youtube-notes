@@ -13,7 +13,7 @@
 - [x] **S2** Topic timestamps from real snippets, ascending order, transcript language, and the full Markdown layout - NOTE-05, NOTE-06, NOTE-07, NOTE-08
 - [x] **S3** Chunk long transcripts, require every chunk to contribute, fail the run on a failed chunk, and summarize in stages - NOTE-09, NOTE-10, NOTE-11
 - [x] **S4** Retry an invalid reply once with the error, then fail with nothing written - NOTE-12, NOTE-13
-- [ ] **S5** Environment settings and the OpenAI-compatible adapter with provider error messages - NOTE-14, NOTE-15, NOTE-16, NOTE-23
+- [x] **S5** Environment settings and the OpenAI-compatible adapter with provider error messages - NOTE-14, NOTE-15, NOTE-16, NOTE-23
   Where: `pyproject.toml` (add `openai`), `src/youtube_notes/notes/settings.py`, `src/youtube_notes/notes/llm.py`, `tests/test_adapters.py`
 - [ ] **S6** Missing or invalid stored files, bad URLs, and ingest files left untouched - NOTE-17, NOTE-18, NOTE-22, NOTE-24
 - [ ] **S7** Refuse an existing pack unless `--force`, replace with `--force`, and publish both files or neither - NOTE-19, NOTE-20, NOTE-21
