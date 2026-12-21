@@ -302,6 +302,106 @@ def test_summary_is_requested_in_stages_when_topics_exceed_the_limit(
     assert pack["takeaways"] == ["a", "b"]
 
 
+_INVALID_REPLIES = {
+    "not json": LlmReply(content="Here are your notes!", finish_reason="stop"),
+    "schema": LlmReply(content=json.dumps({"topics": []}), finish_reason="stop"),
+    "bad start": topics_reply(topic(start=2.0)),
+    "length": LlmReply(
+        content=topics_reply(topic()).content, finish_reason="length"
+    ),
+}
+
+
+@pytest.mark.parametrize("kind", list(_INVALID_REPLIES))
+@pytest.mark.parametrize("req", ["NOTE-12"])
+def test_invalid_reply_gets_one_retry_with_the_error(
+    req, kind, make_notes_service, workdir
+):
+    out = seed_ingest(workdir)
+    bad = _INVALID_REPLIES[kind]
+    llm = FakeLlmClient([bad, topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert len(llm.requests) == 3
+    retry = llm.requests[1]
+    assert retry[: len(llm.requests[0])] == llm.requests[0]
+    assert retry[-2] == {"role": "assistant", "content": bad.content}
+    assert retry[-1]["role"] == "user"
+    assert retry[-1]["content"].startswith("Your reply was invalid: ")
+    assert len(retry[-1]["content"]) > len("Your reply was invalid: . ")
+    assert (out / "study_pack.json").is_file()
+
+
+@pytest.mark.parametrize("req", ["NOTE-12"])
+def test_retry_error_names_the_problem(req, make_notes_service, workdir):
+    seed_ingest(workdir)
+    llm = FakeLlmClient(
+        [_INVALID_REPLIES["bad start"], topics_reply(topic()), summary_reply()]
+    )
+
+    make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert "2.0" in llm.requests[1][-1]["content"]
+
+
+@pytest.mark.parametrize("req", ["NOTE-12"])
+def test_invalid_summary_reply_is_retried(req, make_notes_service, workdir):
+    out = seed_ingest(workdir)
+    bad = LlmReply(content=json.dumps({"summary": "x", "takeaways": []}),
+                   finish_reason="stop")
+    llm = FakeLlmClient([topics_reply(topic()), bad, summary_reply("Fixed.")])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert len(llm.requests) == 3
+    assert json.loads((out / "study_pack.json").read_text())["summary"] == "Fixed."
+
+
+@pytest.mark.parametrize("kind", list(_INVALID_REPLIES))
+@pytest.mark.parametrize("req", ["NOTE-13"])
+def test_second_invalid_reply_fails_with_message_and_writes_nothing(
+    req, kind, make_notes_service, workdir
+):
+    out = seed_ingest(workdir)
+    bad = _INVALID_REPLIES[kind]
+    llm = FakeLlmClient([bad, bad, summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"The model returned invalid study notes for video {VIDEO_ID}"
+    )
+    assert len(llm.requests) == 2
+    assert not (out / "study_pack.json").exists()
+    assert not (out / "notes.md").exists()
+
+
+@pytest.mark.parametrize("req", ["NOTE-13"])
+def test_cli_prints_invalid_notes_message_and_exits_one(
+    req, use_notes_service, workdir
+):
+    from typer.testing import CliRunner
+
+    from youtube_notes.cli import app
+
+    out = seed_ingest(workdir)
+    bad = _INVALID_REPLIES["not json"]
+    use_notes_service(FakeLlmClient([bad, bad]))
+
+    result = CliRunner().invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"The model returned invalid study notes for video {VIDEO_ID}\n"
+    )
+    assert result.stdout == ""
+    assert not (out / "study_pack.json").exists()
+
+
 @pytest.mark.parametrize("req", ["NOTE-04"])
 def test_study_pack_holds_every_field(req, make_notes_service, workdir):
     out = seed_ingest(workdir, language_code="en")

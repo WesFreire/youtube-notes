@@ -62,6 +62,19 @@ def summary_messages(items: list[dict], language_code: str) -> list[dict[str, st
     ]
 
 
+def retry_messages(
+    previous: list[dict[str, str]], reply: LlmReply, error: str
+) -> list[dict[str, str]]:
+    return previous + [
+        {"role": "assistant", "content": reply.content},
+        {
+            "role": "user",
+            "content": f"Your reply was invalid: {error}. "
+            "Reply again with only the corrected JSON.",
+        },
+    ]
+
+
 def parse_reply(reply: LlmReply, model: type[T]) -> T:
     if reply.finish_reason == "length":
         raise InvalidReply("the reply was cut off by the token limit")

@@ -4,7 +4,7 @@ from typing import Callable
 
 from youtube_notes.ingest.models import Snippet
 from youtube_notes.ingest.store import load_metadata, load_transcript
-from youtube_notes.ingest.urls import parse_video_id
+from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.chunks import CHUNK_CHARS, chunk_snippets
 from youtube_notes.notes.llm import LlmClient
 from youtube_notes.notes.markdown import render_markdown
@@ -12,6 +12,7 @@ from youtube_notes.notes.models import ChunkNotes, PackSummary, StudyPack, Topic
 from youtube_notes.notes.prompts import (
     InvalidReply,
     parse_reply,
+    retry_messages,
     summary_items,
     summary_messages,
     topics_messages,
@@ -20,6 +21,10 @@ from youtube_notes.notes.store import NotesStore
 
 NOTES_FAILED = "Note generation failed"
 SUMMARY_CHARS = 12000
+
+
+class InvalidStudyNotes(Exception):
+    pass
 
 
 @dataclass
@@ -69,10 +74,17 @@ class NotesService:
         self.summary_limit = summary_limit
 
     def _ask(self, llm: LlmClient, messages: list[dict[str, str]], model, check=None):
-        result = parse_reply(llm.complete(messages), model)
-        if check:
-            check(result)
-        return result
+        for attempt in range(2):
+            reply = llm.complete(messages)
+            try:
+                result = parse_reply(reply, model)
+                if check:
+                    check(result)
+                return result
+            except InvalidReply as error:
+                if attempt == 1:
+                    raise InvalidStudyNotes() from error
+                messages = retry_messages(messages, reply, str(error))
 
     def _summarize(self, llm: LlmClient, topics: list[Topic], language: str) -> PackSummary:
         items = summary_items(topics)
@@ -88,12 +100,18 @@ class NotesService:
 
     def run(self, url: str, force: bool) -> NotesResult:
         try:
-            return self._run(url, force)
+            video_id = parse_video_id(url)
+        except InvalidVideoUrl:
+            return NotesResult(ok=False, error_message=NOTES_FAILED)
+        try:
+            return self._run(video_id, force)
+        except InvalidStudyNotes:
+            message = f"The model returned invalid study notes for video {video_id}"
+            return NotesResult(ok=False, error_message=message)
         except Exception:
             return NotesResult(ok=False, error_message=NOTES_FAILED)
 
-    def _run(self, url: str, force: bool) -> NotesResult:
-        video_id = parse_video_id(url)
+    def _run(self, video_id: str, force: bool) -> NotesResult:
         directory = self.store.output_root / video_id
         transcript = load_transcript(directory / "transcript.json")
         metadata = load_metadata(directory / "metadata.json")
