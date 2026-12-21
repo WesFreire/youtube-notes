@@ -303,3 +303,43 @@ def test_notes_without_api_key_exits_one_without_request(req, workdir, monkeypat
         "Set OPENAI_API_KEY (any value for local servers such as Ollama)\n"
     )
     assert not (out / "study_pack.json").exists()
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["not a url", "https://vimeo.com/123456789", "https://www.youtube.com/playlist?list=PL1"],
+)
+@pytest.mark.parametrize("req", ["NOTE-24"])
+def test_notes_invalid_url_exits_one_without_request(
+    req, url, use_notes_service, workdir
+):
+    from fakes import FakeLlmClient
+
+    llm = FakeLlmClient([])
+    use_notes_service(llm)
+
+    result = runner.invoke(app, ["notes", url])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Invalid YouTube video URL\n"
+    assert result.stdout == ""
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["NOTE-17"])
+def test_notes_without_transcript_exits_one_with_message(
+    req, use_notes_service, workdir
+):
+    from fakes import FakeLlmClient
+
+    llm = FakeLlmClient([])
+    use_notes_service(llm)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"No transcript found for video {VIDEO_ID}; "
+        "run youtube-notes ingest <url> first\n"
+    )
+    assert llm.requests == []

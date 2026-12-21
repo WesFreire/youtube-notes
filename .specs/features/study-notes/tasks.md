@@ -15,7 +15,7 @@
 - [x] **S4** Retry an invalid reply once with the error, then fail with nothing written - NOTE-12, NOTE-13
 - [x] **S5** Environment settings and the OpenAI-compatible adapter with provider error messages - NOTE-14, NOTE-15, NOTE-16, NOTE-23
   Where: `pyproject.toml` (add `openai`), `src/youtube_notes/notes/settings.py`, `src/youtube_notes/notes/llm.py`, `tests/test_adapters.py`
-- [ ] **S6** Missing or invalid stored files, bad URLs, and ingest files left untouched - NOTE-17, NOTE-18, NOTE-22, NOTE-24
+- [x] **S6** Missing or invalid stored files, bad URLs, and ingest files left untouched - NOTE-17, NOTE-18, NOTE-22, NOTE-24
 - [ ] **S7** Refuse an existing pack unless `--force`, replace with `--force`, and publish both files or neither - NOTE-19, NOTE-20, NOTE-21
   Where: `src/youtube_notes/ingest/store.py` (`_lock` becomes `lock`), `src/youtube_notes/notes/store.py`
 - [ ] **S8** `ingest --force` removes existing notes and warns - NOTE-25

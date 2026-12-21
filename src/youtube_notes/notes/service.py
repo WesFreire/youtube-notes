@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from typing import Callable
 
-from youtube_notes.ingest.models import Snippet
+from youtube_notes.ingest.models import MetadataDocument, Snippet, TranscriptDocument
 from youtube_notes.ingest.store import load_metadata, load_transcript
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.chunks import CHUNK_CHARS, chunk_snippets
@@ -25,6 +25,14 @@ SUMMARY_CHARS = 12000
 
 
 class InvalidStudyNotes(Exception):
+    pass
+
+
+class NoTranscript(Exception):
+    pass
+
+
+class InvalidStoredFiles(Exception):
     pass
 
 
@@ -74,6 +82,20 @@ class NotesService:
         self.chunk_limit = chunk_limit
         self.summary_limit = summary_limit
 
+    def _read(self, video_id: str) -> tuple[TranscriptDocument, MetadataDocument]:
+        directory = self.store.output_root / video_id
+        transcript_path = directory / "transcript.json"
+        if not transcript_path.is_file():
+            raise NoTranscript()
+        try:
+            transcript = load_transcript(transcript_path)
+            metadata = load_metadata(directory / "metadata.json")
+        except (OSError, ValueError) as error:
+            raise InvalidStoredFiles() from error
+        if not transcript.snippets:
+            raise InvalidStoredFiles()
+        return transcript, metadata
+
     def _ask(self, llm: LlmClient, messages: list[dict[str, str]], model, check=None):
         for attempt in range(2):
             reply = llm.complete(messages)
@@ -103,11 +125,23 @@ class NotesService:
         try:
             video_id = parse_video_id(url)
         except InvalidVideoUrl:
-            return NotesResult(ok=False, error_message=NOTES_FAILED)
+            return NotesResult(ok=False, error_message="Invalid YouTube video URL")
         try:
             return self._run(video_id, force)
         except InvalidStudyNotes:
             message = f"The model returned invalid study notes for video {video_id}"
+            return NotesResult(ok=False, error_message=message)
+        except NoTranscript:
+            message = (
+                f"No transcript found for video {video_id}; "
+                "run youtube-notes ingest <url> first"
+            )
+            return NotesResult(ok=False, error_message=message)
+        except InvalidStoredFiles:
+            message = (
+                f"Stored files for video {video_id} are invalid; "
+                "run youtube-notes ingest <url> --force"
+            )
             return NotesResult(ok=False, error_message=message)
         except (MissingSetting, LlmError) as error:
             message = error.message if isinstance(error, LlmError) else str(error)
@@ -116,9 +150,7 @@ class NotesService:
             return NotesResult(ok=False, error_message=NOTES_FAILED)
 
     def _run(self, video_id: str, force: bool) -> NotesResult:
-        directory = self.store.output_root / video_id
-        transcript = load_transcript(directory / "transcript.json")
-        metadata = load_metadata(directory / "metadata.json")
+        transcript, metadata = self._read(video_id)
         language = transcript.language_code
 
         llm = self.llm_factory()

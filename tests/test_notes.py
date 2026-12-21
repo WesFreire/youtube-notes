@@ -517,3 +517,94 @@ def test_provider_error_fails_with_its_message_and_writes_nothing(
     assert len(llm.requests) == 2
     assert not (out / "study_pack.json").exists()
     assert not (out / "notes.md").exists()
+
+
+@pytest.mark.parametrize("req", ["NOTE-17"])
+def test_missing_transcript_fails_without_request(req, make_notes_service, workdir):
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"No transcript found for video {VIDEO_ID}; "
+        "run youtube-notes ingest <url> first"
+    )
+    assert llm.requests == []
+
+
+def _break_transcript(out):
+    (out / "transcript.json").write_text("{not json")
+
+
+def _transcript_fails_schema(out):
+    (out / "transcript.json").write_text(json.dumps({"video_id": VIDEO_ID}))
+
+
+def _zero_snippets(out):
+    data = json.loads((out / "transcript.json").read_text())
+    data["snippets"] = []
+    (out / "transcript.json").write_text(json.dumps(data))
+
+
+def _missing_metadata(out):
+    (out / "metadata.json").unlink()
+
+
+def _invalid_metadata(out):
+    (out / "metadata.json").write_text(json.dumps({"title": "x"}))
+
+
+@pytest.mark.parametrize(
+    "corrupt",
+    [_break_transcript, _transcript_fails_schema, _zero_snippets,
+     _missing_metadata, _invalid_metadata],
+)
+@pytest.mark.parametrize("req", ["NOTE-18"])
+def test_invalid_stored_files_fail_without_request(
+    req, corrupt, make_notes_service, workdir
+):
+    out = seed_ingest(workdir)
+    corrupt(out)
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Stored files for video {VIDEO_ID} are invalid; "
+        "run youtube-notes ingest <url> --force"
+    )
+    assert llm.requests == []
+    assert not (out / "study_pack.json").exists()
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        "success",
+        "invalid",
+        "provider",
+    ],
+)
+@pytest.mark.parametrize("req", ["NOTE-22"])
+def test_ingest_files_stay_byte_for_byte_unchanged(
+    req, replies, make_notes_service, workdir
+):
+    from youtube_notes.notes.llm import LlmUnreachable
+
+    out = seed_ingest(workdir)
+    before = {n: (out / n).read_bytes() for n in ("transcript.json", "metadata.json")}
+    bad = LlmReply(content="nope", finish_reason="stop")
+    llm = FakeLlmClient(
+        {
+            "success": [topics_reply(topic()), summary_reply()],
+            "invalid": [bad, bad],
+            "provider": [LlmUnreachable()],
+        }[replies]
+    )
+
+    make_notes_service(llm).run(WATCH_URL, force=False)
+
+    after = {n: (out / n).read_bytes() for n in ("transcript.json", "metadata.json")}
+    assert after == before
