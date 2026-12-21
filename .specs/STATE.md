@@ -1,0 +1,26 @@
+# STATE
+
+## Decisions
+
+### AD-001
+- **Decision**: External I/O sits behind interfaces; production adapters call the real service, tests inject fakes.
+- **Reason**: User chose ports and adapters for ingest: "Ports and adapters: CLI, ingest service, fakeable YouTube clients, Pydantic files (Recommended)"
+- **Trade-off**: A few more types than a single script, in exchange for offline tests and later LLM fakes.
+- **Scope**: CLI features that call YouTube, an LLM, or the filesystem as a boundary.
+- **Date**: 2026-12-21
+- **Status**: active
+
+## Testing
+
+> From the original project request (pytest, uv) - confirmed with the tasks approval.
+
+| Code layer | Test type | Depth | Location | Command |
+| --- | --- | --- | --- | --- |
+| URL parser, track selection, ingest service, store | unit | 1:1 to criteria; every listed edge case | `tests/test_ingest.py` | `uv run pytest tests -vv` |
+| CLI | unit | happy, edge, and error paths through Typer | `tests/test_cli.py` | `uv run pytest tests -vv` |
+| Caption and oEmbed adapters | unit | map library and HTTP results to domain types; fakes in service tests | `tests/test_adapters.py` | `uv run pytest tests -vv` |
+| Live YouTube | none in the default suite | opt-in only | - | - |
+
+Each test's verbose node id includes the requirement ID with a hyphen, for example `ING-01`.
+
+## Handoff
