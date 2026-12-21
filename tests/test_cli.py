@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from typer.testing import CliRunner
 
@@ -46,6 +48,96 @@ def test_metadata_failure_warns_on_stderr_and_exits_zero(req, use_service, workd
     assert result.stdout == f"./output/{VIDEO_ID}\n"
     assert result.stderr == f"Warning: could not fetch video metadata for {VIDEO_ID}\n"
     assert (workdir / "output" / VIDEO_ID / "transcript.json").is_file()
+
+
+def _seed_existing(workdir):
+    out = workdir / "output" / VIDEO_ID
+    out.mkdir(parents=True)
+    (out / "transcript.json").write_text("old transcript")
+    (out / "metadata.json").write_text("old metadata")
+    (out / "notes.txt").write_text("stale")
+    return out
+
+
+@pytest.mark.parametrize("req", ["ING-12"])
+def test_existing_output_without_force_refuses_and_keeps_files(
+    req, use_service, workdir
+):
+    from fakes import FakeCaptionClient
+
+    captions = FakeCaptionClient()
+    use_service(captions=captions)
+    out = _seed_existing(workdir)
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"Output already exists: ./output/{VIDEO_ID} (pass --force to overwrite)\n"
+    )
+    assert (out / "transcript.json").read_text() == "old transcript"
+    assert (out / "metadata.json").read_text() == "old metadata"
+    assert (out / "notes.txt").read_text() == "stale"
+    assert captions.fetched == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "not a url",
+        "dQw4w9WgXcQ",
+        "https://vimeo.com/123456789",
+        "https://www.youtube.com/watch?v=short",
+        "https://www.youtube.com/watch",
+        "https://www.youtube.com/channel/UC123",
+        "https://evil.example/watch?v=dQw4w9WgXcQ",
+    ],
+)
+@pytest.mark.parametrize("req", ["ING-13"])
+def test_invalid_url_exits_one_and_writes_nothing(req, url, use_service, workdir):
+    use_service()
+
+    result = runner.invoke(app, ["ingest", url])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Invalid YouTube video URL\n"
+    assert result.stdout == ""
+    assert not (workdir / "output").exists()
+
+
+@pytest.mark.parametrize("req", ["ING-21"])
+def test_force_replaces_existing_output(req, use_service, workdir):
+    use_service()
+    out = _seed_existing(workdir)
+
+    result = runner.invoke(app, ["ingest", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]
+    transcript = json.loads((out / "transcript.json").read_text())
+    metadata = json.loads((out / "metadata.json").read_text())
+    assert transcript["video_id"] == VIDEO_ID
+    assert transcript["snippets"][0]["text"] == "welcome to the lecture"
+    assert metadata["title"] == "Intro to Graphs"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/playlist?list=PLabc123",
+        "https://youtube.com/watch?list=PLabc123",
+        "https://m.youtube.com/playlist?list=PLabc123&index=2",
+    ],
+)
+@pytest.mark.parametrize("req", ["ING-24"])
+def test_playlist_url_without_video_id_is_rejected(req, url, use_service, workdir):
+    use_service()
+
+    result = runner.invoke(app, ["ingest", url])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Invalid YouTube video URL\n"
+    assert not (workdir / "output").exists()
 
 
 @pytest.mark.parametrize("req", ["ING-02"])

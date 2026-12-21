@@ -9,7 +9,7 @@ from youtube_notes.ingest.models import (
     VideoMetadata,
 )
 from youtube_notes.ingest.store import TranscriptStore
-from youtube_notes.ingest.urls import parse_video_id
+from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 
 
 class LanguageNotFound(LookupError):
@@ -50,7 +50,18 @@ class IngestService:
         self.store = store
 
     def run(self, url: str, language: str | None, force: bool) -> IngestResult:
-        video_id = parse_video_id(url)
+        try:
+            video_id = parse_video_id(url)
+        except InvalidVideoUrl:
+            return IngestResult(ok=False, error_message="Invalid YouTube video URL")
+        if self.store.exists(video_id) and not force:
+            return IngestResult(
+                ok=False,
+                error_message=(
+                    f"Output already exists: ./output/{video_id} "
+                    "(pass --force to overwrite)"
+                ),
+            )
         try:
             track = select_track(self.captions.list_tracks(video_id), language)
         except LanguageNotFound:

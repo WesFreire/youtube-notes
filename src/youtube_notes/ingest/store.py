@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 from youtube_notes.ingest.models import MetadataDocument, TranscriptDocument
@@ -18,10 +19,15 @@ class TranscriptStore:
     def path_for(self, video_id: str) -> Path:
         return self.root / video_id
 
+    def exists(self, video_id: str) -> bool:
+        return self.path_for(video_id).exists()
+
     def write(
         self, transcript: TranscriptDocument, metadata: MetadataDocument, force: bool
     ) -> Path:
         target = self.path_for(transcript.video_id)
+        if force and target.exists():
+            shutil.rmtree(target)
         target.mkdir(parents=True, exist_ok=True)
         (target / "transcript.json").write_text(transcript.model_dump_json(indent=2))
         (target / "metadata.json").write_text(metadata.model_dump_json(indent=2))
