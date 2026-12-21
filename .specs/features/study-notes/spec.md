@@ -1,6 +1,6 @@
 # Study Notes Specification
 
-**Approved**: 2026-12-21 - user: "Spec approved; continue to Design"
+**Approved**: 2026-12-21 - user: "Spec re-approved with these changes"
 
 ## Problem Statement
 
@@ -71,6 +71,9 @@ A student can save a lecture's timestamped transcript, but a raw caption dump is
 - Q9 failed run after writing starts: "Yes, leave no new files and keep the old pair, as ingest does (Recommended)" - criterion NOTE-21
 - Q10 model name: "Required; exit 1 with a message if unset (Recommended)" - criteria NOTE-14, NOTE-15
 - Q11 success stdout: "./output/<video_id>/notes.md (Recommended)" - criterion NOTE-03
+- Q12 `ingest --force` with existing notes: "Replace everything, notes included, and print `Warning: removed study notes for <video_id>; run youtube-notes notes <url> to regenerate` (Recommended)" - criterion NOTE-25
+- Q13 zero-snippet transcript: "Yes, add it to NOTE-18 (Recommended)" - criterion NOTE-18
+- Q14 other provider errors: "`The model provider returned an error: <the provider's message>` (Recommended)" - criterion NOTE-23
 
 ## User Stories
 
@@ -99,19 +102,20 @@ A student can save a lecture's timestamped transcript, but a raw caption dump is
 15. **NOTE-15** IF `YOUTUBE_NOTES_MODEL` is unset or empty THEN the system SHALL exit 1, print `Set YOUTUBE_NOTES_MODEL to the model name` to stderr, and make no model request
 16. **NOTE-16** IF `OPENAI_API_KEY` is unset or empty THEN the system SHALL exit 1, print `Set OPENAI_API_KEY (any value for local servers such as Ollama)` to stderr, and make no model request
 17. **NOTE-17** IF `./output/<video_id>/transcript.json` does not exist THEN the system SHALL exit 1, print `No transcript found for video <video_id>; run youtube-notes ingest <url> first` to stderr, and make no model request
-18. **NOTE-18** IF `transcript.json` fails ING-22 validation or `metadata.json` is missing or invalid THEN the system SHALL exit 1, print `Stored files for video <video_id> are invalid; run youtube-notes ingest <url> --force` to stderr, and make no model request
+18. **NOTE-18** IF `transcript.json` fails ING-22 validation, `transcript.json` holds zero snippets, or `metadata.json` is missing or invalid THEN the system SHALL exit 1, print `Stored files for video <video_id> are invalid; run youtube-notes ingest <url> --force` to stderr, and make no model request
 19. **NOTE-19** IF `./output/<video_id>/study_pack.json` exists and `--force` is absent THEN the system SHALL exit 1, print `Study notes already exist: ./output/<video_id>/study_pack.json (pass --force to overwrite)` to stderr, leave `study_pack.json` and `notes.md` unchanged, and make no model request
 20. **NOTE-20** WHERE `--force` is present and `study_pack.json` exists THEN the system SHALL replace `study_pack.json` and `notes.md` with the new pack
 21. **NOTE-21** IF the run fails after it starts writing THEN the system SHALL leave no new `study_pack.json` or `notes.md`, and SHALL leave any previous pair unchanged
 22. **NOTE-22** The system SHALL leave `transcript.json` and `metadata.json` byte-for-byte unchanged on every run
-23. **NOTE-23** IF the provider rejects the key, cannot be reached, times out, or rate-limits after the SDK's retries THEN the system SHALL exit 1, print respectively `The model provider rejected the API key`, `Could not reach the model provider`, `The model provider timed out`, or `The model provider rate-limited the request` to stderr, and write no `study_pack.json` or `notes.md`
+23. **NOTE-23** IF the provider rejects the key, cannot be reached, times out, rate-limits after the SDK's retries, or returns any other API error THEN the system SHALL exit 1, print respectively `The model provider rejected the API key`, `Could not reach the model provider`, `The model provider timed out`, `The model provider rate-limited the request`, or `The model provider returned an error: <the provider's error message>` to stderr, and write no `study_pack.json` or `notes.md`
 24. **NOTE-24** IF the URL is not a supported YouTube video URL THEN the system SHALL exit 1, print `Invalid YouTube video URL` to stderr, and make no model request
+25. **NOTE-25** WHEN `youtube-notes ingest <url> --force` replaces a `./output/<video_id>/` that holds `study_pack.json` or `notes.md` THEN the system SHALL remove them with the old directory, print `Warning: removed study notes for <video_id>; run youtube-notes notes <url> to regenerate` to stderr, where `<url>` is the URL the user passed, and exit 0
 
 **Independent Test**: Seed `./output/<video_id>/` with a fixture transcript and metadata, run `youtube-notes notes <url>` with a fake model client, then confirm `study_pack.json` validates, every topic `start` matches a snippet, and `notes.md` shows the summary, takeaways, and topic headings with `youtu.be` links.
 
 ---
 
-**Edge cases are criteria.** Missing configuration, missing or invalid stored files, existing output, invalid model replies, chunk failures, and provider errors are NOTE-10 and NOTE-12 through NOTE-24.
+**Edge cases are criteria.** Missing configuration, missing or invalid stored files, existing output, invalid model replies, chunk failures, and provider errors are NOTE-10 and NOTE-12 through NOTE-24; re-ingesting over existing notes is NOTE-25.
 
 ## Implicit requirements sweep
 
@@ -125,11 +129,11 @@ A student can save a lecture's timestamped transcript, but a raw caption dump is
 | Data lifecycle / expiry | N/A because files stay until the user deletes them or passes `--force` |
 | Observability | N/A because errors print one stderr line and nothing else is requested |
 | External-dependency failure | NOTE-23 |
-| State-transition integrity | NOTE-17, NOTE-19 |
+| State-transition integrity | NOTE-17, NOTE-19, NOTE-25 |
 
 ## Sources
 
 - Original project request, 2026-12-21 ([project roadmap chat](b8443b23-ed42-4097-a803-65fcc05f0f36)): structured notes by topics and subtopics with explanations, definitions, key concepts and examples; summary; key takeaways; preserve timestamps; LLM provider; Pydantic; pytest; uv; Markdown export
 - Roadmap Phase 2: chunk-and-merge, LLM port with a fake, OpenAI-compatible adapter from env vars, `study_pack.json`, Markdown with deep links
-- Q1-Q11 answers above
+- Q1-Q14 answers above; Q12-Q14 came from the cold plan review (review.md R1, R3, R4)
 - openai-python README, OpenAI chat completions reference, Ollama OpenAI compatibility docs

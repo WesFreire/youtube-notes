@@ -17,8 +17,10 @@
 | Code layer | Test type | Depth | Location | Command |
 | --- | --- | --- | --- | --- |
 | URL parser, track selection, ingest service, store | unit | 1:1 to criteria; every listed edge case | `tests/test_ingest.py` | `uv run pytest tests -vv` |
+| Notes service, chunker, prompts, Markdown renderer, notes store | unit | 1:1 to criteria; every listed edge case | `tests/test_notes.py` | `uv run pytest tests -vv` |
 | CLI | unit | happy, edge, and error paths through Typer | `tests/test_cli.py` | `uv run pytest tests -vv` |
-| Caption and oEmbed adapters | unit | map library and HTTP results to domain types; fakes in service tests | `tests/test_adapters.py` | `uv run pytest tests -vv` |
+| Caption, oEmbed, and LLM adapters | unit | map library, HTTP, and SDK results to domain types; fakes in service tests | `tests/test_adapters.py` | `uv run pytest tests -vv` |
+| Live LLM | none in the default suite | opt-in only | - | - |
 | Live YouTube | none in the default suite | opt-in only | - | - |
 
 Each test's verbose node id includes the requirement ID with a hyphen, for example `ING-01`.
