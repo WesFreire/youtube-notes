@@ -1,6 +1,6 @@
 # transcript-ingest proofs
 
-**HEAD**: afd9edc
+**HEAD**: 48a7b9d
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 27 pass, 0 fail
