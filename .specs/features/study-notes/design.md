@@ -79,6 +79,7 @@ Every rule - chunking, timestamp checks, ordering, retry, error mapping, Markdow
 - **Location**: `src/youtube_notes/notes/settings.py`
 - **Interfaces**:
   - `load_settings(environ: Mapping[str, str]) -> LlmSettings` - raises `MissingSetting(message)` with the NOTE-15 or NOTE-16 text; checks `YOUTUBE_NOTES_MODEL` first, then `OPENAI_API_KEY`; an empty or whitespace-only value counts as unset
+  - `with_dotenv(environ: Mapping[str, str], path: Path) -> dict[str, str]` (NOTE-26) - returns `environ` plus, for each of `YOUTUBE_NOTES_MODEL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL` that is unset or whitespace-only in `environ`, the value from `path` when the file exists, parsed by `dotenv_values` from `python-dotenv`; the CLI calls it with `Path.cwd() / ".env"` before `load_settings`, and nothing is written to `os.environ`
   - `LlmSettings`: `model: str`, `api_key: str`, `base_url: str | None` (from `OPENAI_BASE_URL`, `None` when unset or empty)
 - **Dependencies**: none
 - **Reuses**: none

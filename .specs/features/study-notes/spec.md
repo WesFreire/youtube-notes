@@ -22,7 +22,7 @@ A student can save a lecture's timestamped transcript, but a raw caption dump is
 | Timestamps on subtopics, definitions, examples, or takeaways | Q4: topics only |
 | Anthropic, Gemini, or other non-OpenAI-compatible APIs | Q2: one OpenAI-compatible adapter |
 | A `--notes-language` option or translation | Q5: notes follow the transcript language |
-| Transcript cache, `--refresh`, config file | Roadmap Phase 5 |
+| Transcript cache, `--refresh`, config file | Roadmap Phase 5; a `.env` file for the three model variables is the one exception (Q15, NOTE-26) |
 | Streaming output | Not requested |
 
 ---
@@ -74,6 +74,9 @@ A student can save a lecture's timestamped transcript, but a raw caption dump is
 - Q12 `ingest --force` with existing notes: "Replace everything, notes included, and print `Warning: removed study notes for <video_id>; run youtube-notes notes <url> to regenerate` (Recommended)" - criterion NOTE-25
 - Q13 zero-snippet transcript: "Yes, add it to NOTE-18 (Recommended)" - criterion NOTE-18
 - Q14 other provider errors: "`The model provider returned an error: <the provider's message>` (Recommended)" - criterion NOTE-23
+- Q15 `.env` precedence: "The shell wins; `.env` only fills in what is missing (Recommended)" - criterion NOTE-26
+- Q15 `.env` location: "The current directory only, the same place `./output` goes (Recommended)" - criterion NOTE-26
+- Q15 scope: "Yes: add NOTE-26 to the study-notes spec, with a test and its own commit (Recommended)" - criterion NOTE-26
 
 ## User Stories
 
@@ -110,12 +113,13 @@ A student can save a lecture's timestamped transcript, but a raw caption dump is
 23. **NOTE-23** IF the provider rejects the key, cannot be reached, times out, rate-limits after the SDK's retries, or returns any other API error THEN the system SHALL exit 1, print respectively `The model provider rejected the API key`, `Could not reach the model provider`, `The model provider timed out`, `The model provider rate-limited the request`, or `The model provider returned an error: <the provider's error message>` to stderr, and write no `study_pack.json` or `notes.md`
 24. **NOTE-24** IF the URL is not a supported YouTube video URL THEN the system SHALL exit 1, print `Invalid YouTube video URL` to stderr, and make no model request
 25. **NOTE-25** WHEN `youtube-notes ingest <url> --force` replaces a `./output/<video_id>/` that holds `study_pack.json` or `notes.md` THEN the system SHALL remove them with the old directory, print `Warning: removed study notes for <video_id>; run youtube-notes notes <url> to regenerate` to stderr, where `<url>` is the URL the user passed, and exit 0
+26. **NOTE-26** WHERE a `.env` file exists in the current directory THEN the system SHALL read `YOUTUBE_NOTES_MODEL`, `OPENAI_API_KEY`, and `OPENAI_BASE_URL` from it for each variable that is unset or empty in the process environment, and SHALL use the process environment's value for each variable that is set and non-empty
 
 **Independent Test**: Seed `./output/<video_id>/` with a fixture transcript and metadata, run `youtube-notes notes <url>` with a fake model client, then confirm `study_pack.json` validates, every topic `start` matches a snippet, and `notes.md` shows the summary, takeaways, and topic headings with `youtu.be` links.
 
 ---
 
-**Edge cases are criteria.** Missing configuration, missing or invalid stored files, existing output, invalid model replies, chunk failures, and provider errors are NOTE-10 and NOTE-12 through NOTE-24; re-ingesting over existing notes is NOTE-25.
+**Edge cases are criteria.** Missing configuration, missing or invalid stored files, existing output, invalid model replies, chunk failures, and provider errors are NOTE-10 and NOTE-12 through NOTE-24; re-ingesting over existing notes is NOTE-25; where the model variables come from is NOTE-26.
 
 ## Implicit requirements sweep
 

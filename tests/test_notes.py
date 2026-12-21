@@ -718,3 +718,67 @@ def test_transcript_replaced_mid_run_publishes_nothing(
     assert not result.ok
     assert not (out / "study_pack.json").exists()
     assert not (out / "notes.md").exists()
+
+
+_DOTENV = (
+    "YOUTUBE_NOTES_MODEL=from-file\n"
+    "OPENAI_API_KEY=file-key\n"
+    "OPENAI_BASE_URL=http://localhost:11434/v1/\n"
+)
+
+
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_dotenv_fills_variables_missing_from_the_environment(req, tmp_path):
+    from youtube_notes.notes.settings import load_settings, with_dotenv
+
+    (tmp_path / ".env").write_text(_DOTENV)
+
+    settings = load_settings(with_dotenv({}, tmp_path / ".env"))
+
+    assert (settings.model, settings.api_key, settings.base_url) == (
+        "from-file", "file-key", "http://localhost:11434/v1/"
+    )
+
+
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_environment_wins_over_dotenv_when_set_and_non_empty(req, tmp_path):
+    from youtube_notes.notes.settings import load_settings, with_dotenv
+
+    (tmp_path / ".env").write_text(_DOTENV)
+    shell = {"YOUTUBE_NOTES_MODEL": "from-shell", "OPENAI_API_KEY": "shell-key"}
+
+    settings = load_settings(with_dotenv(shell, tmp_path / ".env"))
+
+    assert (settings.model, settings.api_key) == ("from-shell", "shell-key")
+    assert settings.base_url == "http://localhost:11434/v1/"
+
+
+@pytest.mark.parametrize("empty", ["", "   "])
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_dotenv_replaces_an_empty_environment_value(req, empty, tmp_path):
+    from youtube_notes.notes.settings import load_settings, with_dotenv
+
+    (tmp_path / ".env").write_text(_DOTENV)
+    shell = {"OPENAI_API_KEY": empty, "YOUTUBE_NOTES_MODEL": empty}
+
+    settings = load_settings(with_dotenv(shell, tmp_path / ".env"))
+
+    assert (settings.model, settings.api_key) == ("from-file", "file-key")
+
+
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_missing_dotenv_leaves_the_environment_unchanged(req, tmp_path):
+    from youtube_notes.notes.settings import with_dotenv
+
+    shell = {"OPENAI_API_KEY": "k", "PATH": "/bin"}
+
+    assert with_dotenv(shell, tmp_path / ".env") == shell
+
+
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_dotenv_ignores_variables_other_than_the_three_settings(req, tmp_path):
+    from youtube_notes.notes.settings import with_dotenv
+
+    (tmp_path / ".env").write_text("OTHER=1\nOPENAI_API_KEY=file-key\n")
+
+    assert with_dotenv({}, tmp_path / ".env") == {"OPENAI_API_KEY": "file-key"}

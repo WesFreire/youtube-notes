@@ -426,3 +426,72 @@ def test_ingest_force_without_notes_prints_no_warning(req, use_service, workdir)
 
     assert result.exit_code == 0
     assert result.stderr == ""
+
+
+def _capture_openai(monkeypatch):
+    import openai
+    from types import SimpleNamespace
+
+    from conftest import summary_reply, topic, topics_reply
+
+    built = {}
+    replies = [topics_reply(topic()), summary_reply()]
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            built.update(kwargs)
+            self.chat = SimpleNamespace(completions=self)
+
+        def create(self, **kwargs):
+            built.setdefault("models", []).append(kwargs["model"])
+            reply = replies.pop(0)
+            message = SimpleNamespace(content=reply.content)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=message, finish_reason="stop")]
+            )
+
+    monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
+    return built
+
+
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_notes_reads_model_settings_from_dotenv_in_current_directory(
+    req, workdir, monkeypatch
+):
+    from conftest import seed_ingest
+
+    seed_ingest(workdir)
+    (workdir / ".env").write_text(
+        "YOUTUBE_NOTES_MODEL=file-model\nOPENAI_API_KEY=file-key\n"
+        "OPENAI_BASE_URL=http://localhost:11434/v1/\n"
+    )
+    for name in ("YOUTUBE_NOTES_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    built = _capture_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["api_key"] == "file-key"
+    assert built["base_url"] == "http://localhost:11434/v1/"
+    assert built["models"] == ["file-model", "file-model"]
+
+
+@pytest.mark.parametrize("req", ["NOTE-26"])
+def test_notes_shell_variable_wins_over_dotenv(req, workdir, monkeypatch):
+    from conftest import seed_ingest
+
+    seed_ingest(workdir)
+    (workdir / ".env").write_text(
+        "YOUTUBE_NOTES_MODEL=file-model\nOPENAI_API_KEY=file-key\n"
+    )
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "shell-model")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    built = _capture_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["api_key"] == "file-key"
+    assert built["models"] == ["shell-model", "shell-model"]

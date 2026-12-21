@@ -1,5 +1,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+SETTING_NAMES = ("YOUTUBE_NOTES_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL")
 
 
 class MissingSetting(Exception):
@@ -11,6 +16,18 @@ class LlmSettings:
     model: str
     api_key: str
     base_url: str | None
+
+
+def with_dotenv(environ: Mapping[str, str], path: Path) -> dict[str, str]:
+    merged = dict(environ)
+    if not path.is_file():
+        return merged
+    values = dotenv_values(path)
+    for name in SETTING_NAMES:
+        value = values.get(name)
+        if value is not None and not merged.get(name, "").strip():
+            merged[name] = value
+    return merged
 
 
 def load_settings(environ: Mapping[str, str]) -> LlmSettings:

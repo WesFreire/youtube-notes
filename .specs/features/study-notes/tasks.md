@@ -21,6 +21,8 @@
 - [x] **S8** `ingest --force` removes existing notes and warns - NOTE-25
   Where: `src/youtube_notes/ingest/store.py`, `src/youtube_notes/ingest/service.py`, `src/youtube_notes/cli.py`
   Gate also runs: the whole suite, since ingest's result type changes
+- [x] **S9** Read the model variables from `./.env` when the shell leaves them unset or empty - NOTE-26
+  Where: `pyproject.toml` (add `python-dotenv`), `src/youtube_notes/notes/settings.py`, `src/youtube_notes/cli.py`, `tests/test_notes.py`, `tests/test_cli.py`
 
 ## Handoff
 

@@ -27,9 +27,10 @@ def _default_llm():
     import os
 
     from youtube_notes.notes.llm import OpenAICompatibleClient
-    from youtube_notes.notes.settings import load_settings
+    from youtube_notes.notes.settings import load_settings, with_dotenv
 
-    return OpenAICompatibleClient(load_settings(os.environ))
+    environ = with_dotenv(os.environ, Path.cwd() / ".env")
+    return OpenAICompatibleClient(load_settings(environ))
 
 
 def _default_notes_service() -> NotesService:
