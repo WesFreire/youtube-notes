@@ -343,3 +343,37 @@ def test_notes_without_transcript_exits_one_with_message(
         "run youtube-notes ingest <url> first\n"
     )
     assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["NOTE-19"])
+def test_notes_existing_pack_exits_one_with_message(req, use_notes_service, workdir):
+    from conftest import seed_ingest
+    from fakes import FakeLlmClient
+
+    out = seed_ingest(workdir)
+    (out / "study_pack.json").write_text("old pack")
+    use_notes_service(FakeLlmClient([]))
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"Study notes already exist: ./output/{VIDEO_ID}/study_pack.json "
+        "(pass --force to overwrite)\n"
+    )
+    assert (out / "study_pack.json").read_text() == "old pack"
+
+
+@pytest.mark.parametrize("req", ["NOTE-20"])
+def test_notes_force_flag_replaces_pack(req, use_notes_service, workdir):
+    from conftest import seed_ingest, summary_reply, topic, topics_reply
+    from fakes import FakeLlmClient
+
+    out = seed_ingest(workdir)
+    (out / "study_pack.json").write_text("old pack")
+    use_notes_service(FakeLlmClient([topics_reply(topic()), summary_reply()]))
+
+    result = runner.invoke(app, ["notes", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert json.loads((out / "study_pack.json").read_text())["video_id"] == VIDEO_ID

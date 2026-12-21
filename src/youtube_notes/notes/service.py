@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from youtube_notes.ingest.models import MetadataDocument, Snippet, TranscriptDocument
-from youtube_notes.ingest.store import load_metadata, load_transcript
+from youtube_notes.ingest.store import OutputExists, load_metadata, load_transcript
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.chunks import CHUNK_CHARS, chunk_snippets
 from youtube_notes.notes.llm import LlmClient, LlmError
@@ -82,19 +82,25 @@ class NotesService:
         self.chunk_limit = chunk_limit
         self.summary_limit = summary_limit
 
-    def _read(self, video_id: str) -> tuple[TranscriptDocument, MetadataDocument]:
+    def _read(
+        self, video_id: str
+    ) -> tuple[TranscriptDocument, MetadataDocument, bytes]:
         directory = self.store.output_root / video_id
         transcript_path = directory / "transcript.json"
         if not transcript_path.is_file():
             raise NoTranscript()
-        try:
-            transcript = load_transcript(transcript_path)
-            metadata = load_metadata(directory / "metadata.json")
-        except (OSError, ValueError) as error:
-            raise InvalidStoredFiles() from error
+        with self.store.transcripts.lock(video_id):
+            if not transcript_path.is_file():
+                raise NoTranscript()
+            try:
+                transcript_bytes = transcript_path.read_bytes()
+                transcript = load_transcript(transcript_path)
+                metadata = load_metadata(directory / "metadata.json")
+            except (OSError, ValueError) as error:
+                raise InvalidStoredFiles() from error
         if not transcript.snippets:
             raise InvalidStoredFiles()
-        return transcript, metadata
+        return transcript, metadata, transcript_bytes
 
     def _ask(self, llm: LlmClient, messages: list[dict[str, str]], model, check=None):
         for attempt in range(2):
@@ -131,6 +137,12 @@ class NotesService:
         except InvalidStudyNotes:
             message = f"The model returned invalid study notes for video {video_id}"
             return NotesResult(ok=False, error_message=message)
+        except OutputExists:
+            message = (
+                f"Study notes already exist: ./output/{video_id}/study_pack.json "
+                "(pass --force to overwrite)"
+            )
+            return NotesResult(ok=False, error_message=message)
         except NoTranscript:
             message = (
                 f"No transcript found for video {video_id}; "
@@ -150,7 +162,9 @@ class NotesService:
             return NotesResult(ok=False, error_message=NOTES_FAILED)
 
     def _run(self, video_id: str, force: bool) -> NotesResult:
-        transcript, metadata = self._read(video_id)
+        transcript, metadata, transcript_bytes = self._read(video_id)
+        if self.store.pack_exists(video_id) and not force:
+            raise OutputExists(video_id)
         language = transcript.language_code
 
         llm = self.llm_factory()
@@ -174,5 +188,5 @@ class NotesService:
             takeaways=summary.takeaways,
             topics=topics,
         )
-        self.store.publish(pack, render_markdown(pack))
+        self.store.publish(pack, render_markdown(pack), force, transcript_bytes)
         return NotesResult(ok=True, output_path=f"./output/{video_id}/notes.md")

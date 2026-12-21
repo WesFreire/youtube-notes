@@ -34,7 +34,7 @@ class TranscriptStore:
         return self.path_for(video_id).exists()
 
     @contextmanager
-    def _lock(self, video_id: str):
+    def lock(self, video_id: str):
         with open(self.root / f".lock-{video_id}", "w") as handle:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -51,7 +51,7 @@ class TranscriptStore:
         video_id = transcript.video_id
         target = self.path_for(video_id)
         self.root.mkdir(parents=True, exist_ok=True)
-        with self._lock(video_id):
+        with self.lock(video_id):
             if target.exists() and not force:
                 raise OutputExists(video_id)
             tmp = self.root / f".tmp-{video_id}-{os.getpid()}"

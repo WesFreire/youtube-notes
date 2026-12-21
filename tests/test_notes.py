@@ -608,3 +608,113 @@ def test_ingest_files_stay_byte_for_byte_unchanged(
 
     after = {n: (out / n).read_bytes() for n in ("transcript.json", "metadata.json")}
     assert after == before
+
+
+def _seed_old_pack(out):
+    (out / "study_pack.json").write_text("old pack")
+    (out / "notes.md").write_text("old notes")
+
+
+@pytest.mark.parametrize("req", ["NOTE-19"])
+def test_existing_pack_without_force_is_refused_without_request(
+    req, make_notes_service, workdir
+):
+    out = seed_ingest(workdir)
+    _seed_old_pack(out)
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Study notes already exist: ./output/{VIDEO_ID}/study_pack.json "
+        "(pass --force to overwrite)"
+    )
+    assert llm.requests == []
+    assert (out / "study_pack.json").read_text() == "old pack"
+    assert (out / "notes.md").read_text() == "old notes"
+
+
+@pytest.mark.parametrize("req", ["NOTE-20"])
+def test_force_replaces_existing_pack_and_notes(req, make_notes_service, workdir):
+    out = seed_ingest(workdir)
+    _seed_old_pack(out)
+    llm = FakeLlmClient([topics_reply(topic("New topic")), summary_reply("New.")])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=True)
+
+    assert result.ok
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert pack["summary"] == "New."
+    assert "## New topic" in (out / "notes.md").read_text()
+    assert sorted(p.name for p in out.iterdir()) == [
+        "metadata.json", "notes.md", "study_pack.json", "transcript.json"
+    ]
+
+
+def _fail_placing_notes_md(monkeypatch):
+    from pathlib import Path
+
+    real_rename = Path.rename
+
+    def rename(self, target):
+        if Path(target).name == "notes.md" and ".notes-tmp-" in str(self):
+            raise OSError("disk full")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+
+@pytest.mark.parametrize("req", ["NOTE-21"])
+def test_failure_while_publishing_keeps_previous_pair(
+    req, make_notes_service, workdir, monkeypatch
+):
+    out = seed_ingest(workdir)
+    _seed_old_pack(out)
+    _fail_placing_notes_md(monkeypatch)
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=True)
+
+    assert not result.ok
+    assert (out / "study_pack.json").read_text() == "old pack"
+    assert (out / "notes.md").read_text() == "old notes"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "metadata.json", "notes.md", "study_pack.json", "transcript.json"
+    ]
+
+
+@pytest.mark.parametrize("req", ["NOTE-21"])
+def test_failure_while_publishing_leaves_no_new_files(
+    req, make_notes_service, workdir, monkeypatch
+):
+    out = seed_ingest(workdir)
+    _fail_placing_notes_md(monkeypatch)
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]
+
+
+@pytest.mark.parametrize("req", ["NOTE-21"])
+def test_transcript_replaced_mid_run_publishes_nothing(
+    req, make_notes_service, workdir
+):
+    out = seed_ingest(workdir)
+
+    class ReingestingLlm(FakeLlmClient):
+        def complete(self, messages):
+            (out / "transcript.json").write_text(
+                (out / "transcript.json").read_text().replace("graphs", "trees")
+            )
+            return super().complete(messages)
+
+    llm = ReingestingLlm([topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert not (out / "study_pack.json").exists()
+    assert not (out / "notes.md").exists()

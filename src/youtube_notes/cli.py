@@ -33,8 +33,9 @@ def _default_llm():
 
 
 def _default_notes_service() -> NotesService:
+    root = Path.cwd() / "output"
     return NotesService(
-        llm_factory=_default_llm, store=NotesStore(Path.cwd() / "output")
+        llm_factory=_default_llm, store=NotesStore(root, TranscriptStore(root))
     )
 
 
