@@ -25,5 +25,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier at 07ad866 (round 1) - returned
 **Walked:** none
