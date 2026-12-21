@@ -1,21 +1,25 @@
+import json
 from dataclasses import dataclass
 from typing import Callable
 
 from youtube_notes.ingest.models import Snippet
 from youtube_notes.ingest.store import load_metadata, load_transcript
 from youtube_notes.ingest.urls import parse_video_id
+from youtube_notes.notes.chunks import CHUNK_CHARS, chunk_snippets
 from youtube_notes.notes.llm import LlmClient
 from youtube_notes.notes.markdown import render_markdown
-from youtube_notes.notes.models import ChunkNotes, PackSummary, StudyPack
+from youtube_notes.notes.models import ChunkNotes, PackSummary, StudyPack, Topic
 from youtube_notes.notes.prompts import (
     InvalidReply,
     parse_reply,
+    summary_items,
     summary_messages,
     topics_messages,
 )
 from youtube_notes.notes.store import NotesStore
 
 NOTES_FAILED = "Note generation failed"
+SUMMARY_CHARS = 12000
 
 
 @dataclass
@@ -35,10 +39,52 @@ def check_starts(notes: ChunkNotes, snippets: list[Snippet]) -> None:
             )
 
 
+def batch_items(items: list[dict], limit: int) -> list[list[dict]]:
+    batches: list[list[dict]] = []
+    current: list[dict] = []
+    size = 0
+    for item in items:
+        cost = len(json.dumps(item, ensure_ascii=False)) + 2
+        if len(current) >= 2 and size + cost > limit:
+            batches.append(current)
+            current, size = [], 0
+        current.append(item)
+        size += cost
+    if current:
+        batches.append(current)
+    return batches
+
+
 class NotesService:
-    def __init__(self, llm_factory: Callable[[], LlmClient], store: NotesStore) -> None:
+    def __init__(
+        self,
+        llm_factory: Callable[[], LlmClient],
+        store: NotesStore,
+        chunk_limit: int = CHUNK_CHARS,
+        summary_limit: int = SUMMARY_CHARS,
+    ) -> None:
         self.llm_factory = llm_factory
         self.store = store
+        self.chunk_limit = chunk_limit
+        self.summary_limit = summary_limit
+
+    def _ask(self, llm: LlmClient, messages: list[dict[str, str]], model, check=None):
+        result = parse_reply(llm.complete(messages), model)
+        if check:
+            check(result)
+        return result
+
+    def _summarize(self, llm: LlmClient, topics: list[Topic], language: str) -> PackSummary:
+        items = summary_items(topics)
+        while True:
+            batches = batch_items(items, self.summary_limit)
+            partials = [
+                self._ask(llm, summary_messages(batch, language), PackSummary)
+                for batch in batches
+            ]
+            if len(partials) == 1:
+                return partials[0]
+            items = [p.model_dump() for p in partials]
 
     def run(self, url: str, force: bool) -> NotesResult:
         try:
@@ -54,13 +100,17 @@ class NotesService:
         language = transcript.language_code
 
         llm = self.llm_factory()
-        snippets = transcript.snippets
-        chunk = parse_reply(llm.complete(topics_messages(snippets, language)), ChunkNotes)
-        check_starts(chunk, snippets)
-        topics = sorted(chunk.topics, key=lambda t: t.start)
-        summary = parse_reply(
-            llm.complete(summary_messages(topics, language)), PackSummary
-        )
+        topics: list[Topic] = []
+        for chunk in chunk_snippets(transcript.snippets, self.chunk_limit):
+            notes = self._ask(
+                llm,
+                topics_messages(chunk, language),
+                ChunkNotes,
+                lambda n, chunk=chunk: check_starts(n, chunk),
+            )
+            topics += notes.topics
+        topics.sort(key=lambda t: t.start)
+        summary = self._summarize(llm, topics, language)
         pack = StudyPack(
             video_id=metadata.video_id,
             title=metadata.title,

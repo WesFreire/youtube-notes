@@ -47,17 +47,17 @@ def topics_messages(chunk: list[Snippet], language_code: str) -> list[dict[str, 
     ]
 
 
-def summary_messages(topics: list[Topic], language_code: str) -> list[dict[str, str]]:
-    payload = json.dumps(
-        [{"title": t.title, "explanation": t.explanation} for t in topics],
-        ensure_ascii=False,
-    )
+def summary_items(topics: list[Topic]) -> list[dict]:
+    return [{"title": t.title, "explanation": t.explanation} for t in topics]
+
+
+def summary_messages(items: list[dict], language_code: str) -> list[dict[str, str]]:
     return [
         _system(_SUMMARY_SHAPE, language_code),
         {
             "role": "user",
-            "content": "Write a summary and key takeaways for these topics:\n\n"
-            + payload,
+            "content": "Write a summary and key takeaways for these notes:\n\n"
+            + json.dumps(items, ensure_ascii=False),
         },
     ]
 

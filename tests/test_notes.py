@@ -11,6 +11,7 @@ from conftest import (
     topics_reply,
 )
 from fakes import FakeLlmClient
+from youtube_notes.notes.llm import LlmReply
 from youtube_notes.notes.models import StudyPack
 
 
@@ -160,6 +161,145 @@ def test_notes_markdown_layout(req, make_notes_service, workdir):
         f"## Wrap up [1:02:05](https://youtu.be/{VIDEO_ID}?t=3725)\n\n"
         "Line one.\nLine two.\n"
     )
+
+
+def _long_snippets():
+    from youtube_notes.ingest.models import Snippet
+
+    return [
+        Snippet(text=f"part {i} " + "x" * 40, start=float(i * 10), duration=9.0)
+        for i in range(6)
+    ]
+
+
+@pytest.mark.parametrize("req", ["NOTE-09"])
+def test_chunks_cover_every_snippet_exactly_once_in_order(req):
+    from youtube_notes.notes.chunks import chunk_snippets
+
+    snippets = _long_snippets()
+
+    chunks = chunk_snippets(snippets, limit=100)
+
+    assert len(chunks) == 3
+    assert [s for chunk in chunks for s in chunk] == snippets
+
+
+@pytest.mark.parametrize("req", ["NOTE-09"])
+def test_short_transcript_is_one_chunk(req):
+    from youtube_notes.notes.chunks import chunk_snippets
+
+    snippets = _long_snippets()
+
+    assert chunk_snippets(snippets, limit=10_000) == [snippets]
+
+
+@pytest.mark.parametrize("req", ["NOTE-09"])
+def test_long_transcript_gets_topics_per_chunk_merged_in_order(
+    req, make_notes_service, workdir
+):
+    out = seed_ingest(workdir, snippets=_long_snippets())
+    llm = FakeLlmClient(
+        [
+            topics_reply(topic("A", 0.0)),
+            topics_reply(topic("B", 30.0), topic("B0", 20.0)),
+            topics_reply(topic("C", 40.0)),
+            summary_reply(),
+        ]
+    )
+
+    result = make_notes_service(llm, chunk_limit=100).run(WATCH_URL, force=False)
+
+    assert result.ok
+    sent = [r[-1]["content"] for r in llm.requests[:3]]
+    assert "[0.0] part 0" in sent[0] and "[10.0] part 1" in sent[0]
+    assert "[20.0] part 2" in sent[1] and "[30.0] part 3" in sent[1]
+    assert "[40.0] part 4" in sent[2] and "[50.0] part 5" in sent[2]
+    assert "part 2" not in sent[0] and "part 4" not in sent[1]
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert [t["title"] for t in pack["topics"]] == ["A", "B0", "B", "C"]
+
+
+@pytest.mark.parametrize("req", ["NOTE-10"])
+def test_failed_chunk_fails_the_run_and_writes_nothing(
+    req, make_notes_service, workdir
+):
+    out = seed_ingest(workdir, snippets=_long_snippets())
+    bad = LlmReply(content="not json", finish_reason="stop")
+    llm = FakeLlmClient(
+        [topics_reply(topic("A", 0.0)), bad, bad, topics_reply(topic("C", 40.0)),
+         summary_reply()]
+    )
+
+    result = make_notes_service(llm, chunk_limit=100).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert not (out / "study_pack.json").exists()
+    assert not (out / "notes.md").exists()
+
+
+@pytest.mark.parametrize("req", ["NOTE-11"])
+def test_chunk_whose_topics_point_outside_it_is_rejected(
+    req, make_notes_service, workdir
+):
+    out = seed_ingest(workdir, snippets=_long_snippets())
+    outside = topics_reply(topic("B", 0.0))
+    llm = FakeLlmClient(
+        [topics_reply(topic("A", 0.0)), outside, outside,
+         topics_reply(topic("C", 40.0)), summary_reply()]
+    )
+
+    result = make_notes_service(llm, chunk_limit=100).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert not (out / "study_pack.json").exists()
+
+
+@pytest.mark.parametrize("req", ["NOTE-11"])
+def test_every_chunk_contributes_a_topic_within_it(req, make_notes_service, workdir):
+    out = seed_ingest(workdir, snippets=_long_snippets())
+    llm = FakeLlmClient(
+        [topics_reply(topic("A", 10.0)), topics_reply(topic("B", 20.0)),
+         topics_reply(topic("C", 50.0)), summary_reply()]
+    )
+
+    make_notes_service(llm, chunk_limit=100).run(WATCH_URL, force=False)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    starts = [t["start"] for t in pack["topics"]]
+    for chunk_starts in ([0.0, 10.0], [20.0, 30.0], [40.0, 50.0]):
+        assert any(s in chunk_starts for s in starts)
+
+
+@pytest.mark.parametrize("req", ["NOTE-09"])
+def test_summary_is_requested_in_stages_when_topics_exceed_the_limit(
+    req, make_notes_service, workdir
+):
+    out = seed_ingest(workdir, snippets=_long_snippets())
+    long = "y" * 80
+    llm = FakeLlmClient(
+        [
+            topics_reply(*[topic(f"T{i}", s, explanation=long) for i, s in
+                           enumerate([0.0, 10.0])]),
+            topics_reply(*[topic(f"U{i}", s, explanation=long) for i, s in
+                           enumerate([30.0, 40.0])]),
+            summary_reply("first half", ["a"]),
+            summary_reply("second half", ["b"]),
+            summary_reply("whole lecture", ["a", "b"]),
+        ]
+    )
+
+    result = make_notes_service(llm, chunk_limit=150, summary_limit=250).run(
+        WATCH_URL, force=False
+    )
+
+    assert result.ok
+    summary_requests = [r[-1]["content"] for r in llm.requests[2:]]
+    assert len(summary_requests) == 3
+    assert all(len(r) < 400 for r in summary_requests[:2])
+    assert "first half" in summary_requests[2] and "second half" in summary_requests[2]
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert pack["summary"] == "whole lecture"
+    assert pack["takeaways"] == ["a", "b"]
 
 
 @pytest.mark.parametrize("req", ["NOTE-04"])

@@ -79,9 +79,9 @@ def summary_reply(summary="A lecture on graphs.", takeaways=("Graphs model links
 
 @pytest.fixture
 def make_notes_service(workdir):
-    def build(llm) -> NotesService:
+    def build(llm, **limits) -> NotesService:
         return NotesService(
-            llm_factory=lambda: llm, store=NotesStore(workdir / "output")
+            llm_factory=lambda: llm, store=NotesStore(workdir / "output"), **limits
         )
 
     return build
