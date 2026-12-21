@@ -11,10 +11,18 @@ class MetadataClient(Protocol):
 
 
 class YoutubeOEmbedClient:
+    def __init__(self, opener=urlopen) -> None:
+        self._open = opener
+
     def fetch(self, video_id: str) -> VideoMetadata | None:
         query = urlencode(
             {"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"}
         )
-        with urlopen(f"https://www.youtube.com/oembed?{query}", timeout=10) as resp:
-            data = json.load(resp)
-        return VideoMetadata(title=data["title"], channel=data["author_name"])
+        try:
+            with self._open(
+                f"https://www.youtube.com/oembed?{query}", timeout=10
+            ) as resp:
+                data = json.load(resp)
+            return VideoMetadata(title=data["title"], channel=data["author_name"])
+        except Exception:
+            return None

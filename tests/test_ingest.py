@@ -229,6 +229,49 @@ def test_language_option_miss_fails_and_writes_nothing(req, make_service, workdi
     assert not (workdir / "output").exists()
 
 
+@pytest.mark.parametrize("req", ["ING-09"])
+def test_metadata_stores_title_and_channel_from_oembed(req, make_service, workdir):
+    from fakes import FakeMetadataClient
+    from youtube_notes.ingest.models import VideoMetadata
+
+    meta = VideoMetadata(title="Lecture 4: Dynamic Programming", channel="MIT OCW")
+    result = make_service(metadata=FakeMetadataClient(meta)).run(WATCH_URL, None, False)
+
+    stored = json.loads((workdir / "output" / VIDEO_ID / "metadata.json").read_text())
+    assert stored["title"] == "Lecture 4: Dynamic Programming"
+    assert stored["channel"] == "MIT OCW"
+    assert result.warning is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [WATCH_URL, f"https://youtu.be/{VIDEO_ID}?si=share123"],
+)
+@pytest.mark.parametrize("req", ["ING-10"])
+def test_metadata_stores_source_url_as_passed(req, url, make_service, workdir):
+    make_service().run(url, None, False)
+
+    stored = json.loads((workdir / "output" / VIDEO_ID / "metadata.json").read_text())
+    assert stored["source_url"] == url
+
+
+@pytest.mark.parametrize("req", ["ING-25"])
+def test_metadata_failure_uses_video_id_and_warns(req, make_service, workdir):
+    from fakes import FakeMetadataClient
+
+    result = make_service(metadata=FakeMetadataClient(fail=True)).run(
+        WATCH_URL, None, False
+    )
+
+    out = workdir / "output" / VIDEO_ID
+    stored = json.loads((out / "metadata.json").read_text())
+    assert result.ok is True
+    assert stored["title"] == VIDEO_ID
+    assert stored["channel"] == VIDEO_ID
+    assert (out / "transcript.json").is_file()
+    assert result.warning == f"Warning: could not fetch video metadata for {VIDEO_ID}"
+
+
 @pytest.mark.parametrize("req", ["ING-04"])
 def test_fetched_video_id_mismatch_writes_nothing(req, make_service, workdir):
     from fakes import FakeCaptionClient

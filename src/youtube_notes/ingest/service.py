@@ -6,6 +6,7 @@ from youtube_notes.ingest.models import (
     CaptionTrack,
     MetadataDocument,
     TranscriptDocument,
+    VideoMetadata,
 )
 from youtube_notes.ingest.store import TranscriptStore
 from youtube_notes.ingest.urls import parse_video_id
@@ -66,6 +67,10 @@ class IngestService:
         if fetched.video_id != video_id:
             return IngestResult(ok=False, error_message="Ingest failed")
         meta = self.metadata.fetch(video_id)
+        warning = None
+        if meta is None:
+            meta = VideoMetadata(title=video_id, channel=video_id)
+            warning = f"Warning: could not fetch video metadata for {video_id}"
         transcript = TranscriptDocument(**fetched.model_dump())
         metadata = MetadataDocument(
             video_id=video_id,
@@ -74,4 +79,6 @@ class IngestService:
             channel=meta.channel,
         )
         self.store.write(transcript, metadata, force)
-        return IngestResult(ok=True, output_dir=f"./output/{video_id}")
+        return IngestResult(
+            ok=True, output_dir=f"./output/{video_id}", warning=warning
+        )
