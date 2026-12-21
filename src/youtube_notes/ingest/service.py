@@ -2,9 +2,31 @@ from dataclasses import dataclass
 
 from youtube_notes.ingest.captions import CaptionClient
 from youtube_notes.ingest.metadata import MetadataClient
-from youtube_notes.ingest.models import MetadataDocument, TranscriptDocument
+from youtube_notes.ingest.models import (
+    CaptionTrack,
+    MetadataDocument,
+    TranscriptDocument,
+)
 from youtube_notes.ingest.store import TranscriptStore
 from youtube_notes.ingest.urls import parse_video_id
+
+
+class LanguageNotFound(LookupError):
+    pass
+
+
+def select_track(tracks: list[CaptionTrack], language: str | None) -> CaptionTrack:
+    codes = [t.language_code for t in tracks]
+    if language is not None:
+        if language not in codes:
+            raise LanguageNotFound(language)
+        code = language
+    elif "en" in codes:
+        code = "en"
+    else:
+        code = next((c for c in codes if c.startswith("en-")), codes[0])
+    candidates = [t for t in tracks if t.language_code == code]
+    return next((t for t in candidates if not t.is_generated), candidates[0])
 
 
 @dataclass
@@ -28,7 +50,16 @@ class IngestService:
 
     def run(self, url: str, language: str | None, force: bool) -> IngestResult:
         video_id = parse_video_id(url)
-        track = self.captions.list_tracks(video_id)[0]
+        try:
+            track = select_track(self.captions.list_tracks(video_id), language)
+        except LanguageNotFound:
+            return IngestResult(
+                ok=False,
+                error_message=(
+                    f"No transcript available for language {language} "
+                    f"on video {video_id}"
+                ),
+            )
         fetched = self.captions.fetch_track(
             video_id, track.language_code, track.is_generated
         )

@@ -18,6 +18,22 @@ def test_success_prints_output_path_and_exits_zero(req, use_service, workdir):
     assert (workdir / "output" / VIDEO_ID / "transcript.json").is_file()
 
 
+@pytest.mark.parametrize("req", ["ING-23"])
+def test_language_miss_exits_one_with_message(req, use_service, workdir):
+    from fakes import FakeCaptionClient
+
+    use_service(captions=FakeCaptionClient())
+
+    result = runner.invoke(app, ["ingest", WATCH_URL, "--language", "de"])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"No transcript available for language de on video {VIDEO_ID}\n"
+    )
+    assert result.stdout == ""
+    assert not (workdir / "output").exists()
+
+
 @pytest.mark.parametrize("req", ["ING-02"])
 def test_cli_writes_both_files_under_output_video_id(req, use_service, workdir):
     use_service()

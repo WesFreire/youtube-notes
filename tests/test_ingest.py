@@ -138,6 +138,97 @@ def test_accepts_complete_stored_transcript(req, tmp_path):
     assert load_transcript(path).snippets[0].duration == 1.0
 
 
+def _track(code: str, generated: bool = False, name: str | None = None):
+    from youtube_notes.ingest.models import CaptionTrack
+
+    return CaptionTrack(language=name or code, language_code=code, is_generated=generated)
+
+
+def _ingest_with_tracks(make_service, tracks, language=None):
+    from fakes import FakeCaptionClient
+
+    captions = FakeCaptionClient(tracks=tracks)
+    result = make_service(captions=captions).run(WATCH_URL, language, False)
+    return result, captions
+
+
+@pytest.mark.parametrize("req", ["ING-06"])
+def test_default_selects_english_track_when_present(req, make_service, workdir):
+    tracks = [_track("de"), _track("en"), _track("ja")]
+
+    _, captions = _ingest_with_tracks(make_service, tracks)
+
+    assert captions.fetched == [(VIDEO_ID, "en", False)]
+    stored = json.loads((workdir / "output" / VIDEO_ID / "transcript.json").read_text())
+    assert stored["language_code"] == "en"
+
+
+@pytest.mark.parametrize("req", ["ING-06"])
+def test_default_selects_regional_english_when_no_plain_en(req, make_service):
+    tracks = [_track("de"), _track("en-GB"), _track("en-US")]
+
+    _, captions = _ingest_with_tracks(make_service, tracks)
+
+    assert captions.fetched == [(VIDEO_ID, "en-GB", False)]
+
+
+@pytest.mark.parametrize("req", ["ING-06"])
+def test_default_selects_first_listed_track_without_english(req, make_service):
+    tracks = [_track("pt-BR"), _track("de"), _track("ja")]
+
+    _, captions = _ingest_with_tracks(make_service, tracks)
+
+    assert captions.fetched == [(VIDEO_ID, "pt-BR", False)]
+
+
+@pytest.mark.parametrize("req", ["ING-07"])
+def test_language_option_selects_matching_track(req, make_service, workdir):
+    tracks = [_track("en"), _track("de", name="German"), _track("ja")]
+
+    result, captions = _ingest_with_tracks(make_service, tracks, language="de")
+
+    assert result.ok is True
+    assert captions.fetched == [(VIDEO_ID, "de", False)]
+    stored = json.loads((workdir / "output" / VIDEO_ID / "transcript.json").read_text())
+    assert stored["language_code"] == "de"
+
+
+@pytest.mark.parametrize("generated_first", [True, False])
+@pytest.mark.parametrize("req", ["ING-11"])
+def test_prefers_manual_track_over_generated(req, generated_first, make_service, workdir):
+    pair = [_track("en", generated=True), _track("en", generated=False)]
+    tracks = pair if generated_first else pair[::-1]
+
+    _, captions = _ingest_with_tracks(make_service, tracks)
+
+    assert captions.fetched == [(VIDEO_ID, "en", False)]
+    stored = json.loads((workdir / "output" / VIDEO_ID / "transcript.json").read_text())
+    assert stored["is_generated"] is False
+
+
+@pytest.mark.parametrize("req", ["ING-11"])
+def test_uses_generated_track_when_no_manual_exists(req, make_service):
+    tracks = [_track("de"), _track("en", generated=True)]
+
+    _, captions = _ingest_with_tracks(make_service, tracks)
+
+    assert captions.fetched == [(VIDEO_ID, "en", True)]
+
+
+@pytest.mark.parametrize("req", ["ING-23"])
+def test_language_option_miss_fails_and_writes_nothing(req, make_service, workdir):
+    tracks = [_track("en"), _track("en", generated=True)]
+
+    result, captions = _ingest_with_tracks(make_service, tracks, language="de")
+
+    assert result.ok is False
+    assert result.error_message == (
+        f"No transcript available for language de on video {VIDEO_ID}"
+    )
+    assert captions.fetched == []
+    assert not (workdir / "output").exists()
+
+
 @pytest.mark.parametrize("req", ["ING-04"])
 def test_fetched_video_id_mismatch_writes_nothing(req, make_service, workdir):
     from fakes import FakeCaptionClient
