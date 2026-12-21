@@ -232,6 +232,23 @@ def test_failure_during_write_exits_one_and_leaves_no_output(
     assert not (workdir / "output" / VIDEO_ID).exists()
 
 
+@pytest.mark.parametrize("req", ["NOTE-03"])
+def test_notes_success_prints_notes_path_and_exits_zero(
+    req, use_notes_service, workdir
+):
+    from conftest import seed_ingest, summary_reply, topic, topics_reply
+    from fakes import FakeLlmClient
+
+    seed_ingest(workdir)
+    use_notes_service(FakeLlmClient([topics_reply(topic()), summary_reply()]))
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
+    assert (workdir / "output" / VIDEO_ID / "notes.md").is_file()
+
+
 @pytest.mark.parametrize("req", ["ING-02"])
 def test_cli_writes_both_files_under_output_video_id(req, use_service, workdir):
     use_service()

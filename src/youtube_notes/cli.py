@@ -5,6 +5,8 @@ import typer
 
 from youtube_notes.ingest.service import IngestService
 from youtube_notes.ingest.store import TranscriptStore
+from youtube_notes.notes.service import NotesService
+from youtube_notes.notes.store import NotesStore
 
 
 def _default_service() -> IngestService:
@@ -19,6 +21,19 @@ def _default_service() -> IngestService:
 
 
 service_factory: Callable[[], IngestService] = _default_service
+
+
+def _default_llm():
+    raise RuntimeError("no model client configured")
+
+
+def _default_notes_service() -> NotesService:
+    return NotesService(
+        llm_factory=_default_llm, store=NotesStore(Path.cwd() / "output")
+    )
+
+
+notes_service_factory: Callable[[], NotesService] = _default_notes_service
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -42,6 +57,19 @@ def ingest(
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)
     typer.echo(result.output_dir)
+
+
+@app.command()
+def notes(
+    url: str,
+    force: Annotated[bool, typer.Option("--force")] = False,
+) -> None:
+    """Write study notes for a saved transcript to ./output/<video_id>."""
+    result = notes_service_factory().run(url, force)
+    if not result.ok:
+        typer.echo(result.error_message, err=True)
+        raise typer.Exit(1)
+    typer.echo(result.output_path)
 
 
 def main() -> None:

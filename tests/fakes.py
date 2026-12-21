@@ -4,6 +4,7 @@ from youtube_notes.ingest.models import (
     Snippet,
     VideoMetadata,
 )
+from youtube_notes.notes.llm import LlmReply
 
 DEFAULT_SNIPPETS = [
     Snippet(text="welcome to the lecture", start=1.36, duration=1.68),
@@ -61,3 +62,16 @@ class FakeMetadataClient:
 
     def fetch(self, video_id: str) -> VideoMetadata | None:
         return None if self.fail else self.metadata
+
+
+class FakeLlmClient:
+    def __init__(self, replies: list[LlmReply | Exception]) -> None:
+        self.replies = list(replies)
+        self.requests: list[list[dict[str, str]]] = []
+
+    def complete(self, messages: list[dict[str, str]]) -> LlmReply:
+        self.requests.append(messages)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
