@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from youtube_notes.ingest.captions import (
     AgeRestricted,
@@ -45,7 +45,7 @@ def select_track(tracks: list[CaptionTrack], language: str | None) -> CaptionTra
 class IngestResult:
     ok: bool
     output_dir: str | None = None
-    warning: str | None = None
+    warnings: list[str] = field(default_factory=list)
     error_message: str | None = None
 
 
@@ -106,10 +106,10 @@ class IngestService:
             return _failure(INGEST_FAILED)
 
         meta = self.metadata.fetch(video_id)
-        warning = None
+        warnings = []
         if meta is None:
             meta = VideoMetadata(title=video_id, channel=video_id)
-            warning = f"Warning: could not fetch video metadata for {video_id}"
+            warnings.append(f"Warning: could not fetch video metadata for {video_id}")
         transcript = TranscriptDocument(**fetched.model_dump())
         metadata = MetadataDocument(
             video_id=video_id,
@@ -118,11 +118,16 @@ class IngestService:
             channel=meta.channel,
         )
         try:
-            self.store.write(transcript, metadata, force)
+            written = self.store.write(transcript, metadata, force)
         except OutputExists:
             return _failure(exists_message)
         except Exception:
             return _failure(INGEST_FAILED)
+        if written.removed_notes:
+            warnings.append(
+                f"Warning: removed study notes for {video_id}; "
+                f"run youtube-notes notes {url} to regenerate"
+            )
         return IngestResult(
-            ok=True, output_dir=f"./output/{video_id}", warning=warning
+            ok=True, output_dir=f"./output/{video_id}", warnings=warnings
         )

@@ -2,6 +2,7 @@ import fcntl
 import os
 import shutil
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 from youtube_notes.ingest.models import MetadataDocument, TranscriptDocument
@@ -13,6 +14,12 @@ class OutputExists(Exception):
 
 class StoreLocked(Exception):
     pass
+
+
+@dataclass
+class WriteResult:
+    path: Path
+    removed_notes: bool
 
 
 def load_transcript(path: Path) -> TranscriptDocument:
@@ -47,13 +54,16 @@ class TranscriptStore:
 
     def write(
         self, transcript: TranscriptDocument, metadata: MetadataDocument, force: bool
-    ) -> Path:
+    ) -> WriteResult:
         video_id = transcript.video_id
         target = self.path_for(video_id)
         self.root.mkdir(parents=True, exist_ok=True)
         with self.lock(video_id):
             if target.exists() and not force:
                 raise OutputExists(video_id)
+            removed_notes = any(
+                (target / name).exists() for name in ("study_pack.json", "notes.md")
+            )
             tmp = self.root / f".tmp-{video_id}-{os.getpid()}"
             backup = self.root / f".bak-{video_id}-{os.getpid()}"
             moved_old = False
@@ -75,4 +85,4 @@ class TranscriptStore:
                 raise
             if moved_old:
                 shutil.rmtree(backup, ignore_errors=True)
-        return target
+        return WriteResult(path=target, removed_notes=removed_notes)

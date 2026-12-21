@@ -57,8 +57,8 @@ def ingest(
 ) -> None:
     """Save a video's captions to ./output/<video_id>."""
     result = service_factory().run(url, language, force)
-    if result.warning:
-        typer.echo(result.warning, err=True)
+    for warning in result.warnings:
+        typer.echo(warning, err=True)
     if not result.ok:
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)

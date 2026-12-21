@@ -18,7 +18,7 @@
 - [x] **S6** Missing or invalid stored files, bad URLs, and ingest files left untouched - NOTE-17, NOTE-18, NOTE-22, NOTE-24
 - [x] **S7** Refuse an existing pack unless `--force`, replace with `--force`, and publish both files or neither - NOTE-19, NOTE-20, NOTE-21
   Where: `src/youtube_notes/ingest/store.py` (`_lock` becomes `lock`), `src/youtube_notes/notes/store.py`
-- [ ] **S8** `ingest --force` removes existing notes and warns - NOTE-25
+- [x] **S8** `ingest --force` removes existing notes and warns - NOTE-25
   Where: `src/youtube_notes/ingest/store.py`, `src/youtube_notes/ingest/service.py`, `src/youtube_notes/cli.py`
   Gate also runs: the whole suite, since ingest's result type changes
 

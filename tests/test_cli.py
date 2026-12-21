@@ -377,3 +377,52 @@ def test_notes_force_flag_replaces_pack(req, use_notes_service, workdir):
 
     assert result.exit_code == 0
     assert json.loads((out / "study_pack.json").read_text())["video_id"] == VIDEO_ID
+
+
+@pytest.mark.parametrize("name", ["study_pack.json", "notes.md"])
+@pytest.mark.parametrize("req", ["NOTE-25"])
+def test_ingest_force_removes_notes_and_warns(req, name, use_service, workdir):
+    url = f"https://youtu.be/{VIDEO_ID}?si=share123"
+    use_service()
+    out = _seed_existing(workdir)
+    (out / name).write_text("old notes")
+
+    result = runner.invoke(app, ["ingest", url, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}\n"
+    assert result.stderr == (
+        f"Warning: removed study notes for {VIDEO_ID}; "
+        f"run youtube-notes notes {url} to regenerate\n"
+    )
+    assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]
+
+
+@pytest.mark.parametrize("req", ["NOTE-25"])
+def test_ingest_force_warns_after_metadata_warning(req, use_service, workdir):
+    from fakes import FakeMetadataClient
+
+    use_service(metadata=FakeMetadataClient(fail=True))
+    out = _seed_existing(workdir)
+    (out / "study_pack.json").write_text("old pack")
+
+    result = runner.invoke(app, ["ingest", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        f"Warning: could not fetch video metadata for {VIDEO_ID}\n"
+        f"Warning: removed study notes for {VIDEO_ID}; "
+        f"run youtube-notes notes {WATCH_URL} to regenerate\n"
+    )
+    assert not (out / "study_pack.json").exists()
+
+
+@pytest.mark.parametrize("req", ["NOTE-25"])
+def test_ingest_force_without_notes_prints_no_warning(req, use_service, workdir):
+    use_service()
+    _seed_existing(workdir)
+
+    result = runner.invoke(app, ["ingest", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stderr == ""

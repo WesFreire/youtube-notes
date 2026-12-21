@@ -240,7 +240,7 @@ def test_metadata_stores_title_and_channel_from_oembed(req, make_service, workdi
     stored = json.loads((workdir / "output" / VIDEO_ID / "metadata.json").read_text())
     assert stored["title"] == "Lecture 4: Dynamic Programming"
     assert stored["channel"] == "MIT OCW"
-    assert result.warning is None
+    assert result.warnings == []
 
 
 @pytest.mark.parametrize(
@@ -269,7 +269,9 @@ def test_metadata_failure_uses_video_id_and_warns(req, make_service, workdir):
     assert stored["title"] == VIDEO_ID
     assert stored["channel"] == VIDEO_ID
     assert (out / "transcript.json").is_file()
-    assert result.warning == f"Warning: could not fetch video metadata for {VIDEO_ID}"
+    assert result.warnings == [
+        f"Warning: could not fetch video metadata for {VIDEO_ID}"
+    ]
 
 
 def _documents():
