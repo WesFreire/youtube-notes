@@ -14,6 +14,10 @@ def _line(text: str) -> str:
     return " ".join(text.split())
 
 
+def _heading_title(text: str) -> str:
+    return _line(text).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
 def _list(label: str, items: list[str]) -> list[str]:
     if not items:
         return []
@@ -29,7 +33,9 @@ def render_markdown(pack: StudyPack) -> str:
     ]
     for topic in pack.topics:
         link = f"https://youtu.be/{pack.video_id}?t={int(topic.start)}"
-        blocks.append(f"## {_line(topic.title)} [{format_time(topic.start)}]({link})")
+        blocks.append(
+            f"## {_heading_title(topic.title)} [{format_time(topic.start)}]({link})"
+        )
         blocks.append(topic.explanation)
         for sub in topic.subtopics:
             blocks.append(f"### {_line(sub.title)}")

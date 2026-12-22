@@ -25,7 +25,7 @@
   Where: `pyproject.toml` (add `python-dotenv`), `src/youtube_notes/notes/settings.py`, `src/youtube_notes/cli.py`, `tests/test_notes.py`, `tests/test_cli.py`
 - [x] **S10** Put the user's URL in the missing-transcript and invalid-files messages - NOTE-17, NOTE-18
 - [x] **S11** Report the provider's own error message, not the SDK's `Error code` text - NOTE-23
-- [ ] **S12** Escape backslashes and brackets in topic headings - NOTE-08
+- [x] **S12** Escape backslashes and brackets in topic headings - NOTE-08
 
 ## Handoff
 

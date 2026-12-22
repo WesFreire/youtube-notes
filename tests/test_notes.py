@@ -783,3 +783,19 @@ def test_dotenv_ignores_variables_other_than_the_three_settings(req, tmp_path):
     (tmp_path / ".env").write_text("OTHER=1\nOPENAI_API_KEY=file-key\n")
 
     assert with_dotenv({}, tmp_path / ".env") == {"OPENAI_API_KEY": "file-key"}
+
+
+@pytest.mark.parametrize("req", ["NOTE-08"])
+def test_topic_heading_escapes_backslashes_and_brackets(req, make_notes_service, workdir):
+    out = seed_ingest(workdir)
+    llm = FakeLlmClient(
+        [topics_reply(topic("Arrays [part 1] and a\\b", 1.36)), summary_reply()]
+    )
+
+    make_notes_service(llm).run(WATCH_URL, force=False)
+
+    headings = [l for l in (out / "notes.md").read_text().splitlines()
+                if l.startswith("## ") and "youtu.be" in l]
+    assert headings == [
+        f"## Arrays \\[part 1\\] and a\\\\b [0:01](https://youtu.be/{VIDEO_ID}?t=1)"
+    ]
