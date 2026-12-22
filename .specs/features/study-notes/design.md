@@ -95,7 +95,7 @@ Every rule - chunking, timestamp checks, ordering, retry, error mapping, Markdow
 - **Dependencies**: `openai` SDK
 - **Reuses**: none
 
-The adapter maps SDK errors to domain errors, checking subclasses first: `APITimeoutError` → `LlmTimeout`; `APIConnectionError` → `LlmUnreachable`; `AuthenticationError` → `LlmAuthRejected`; `RateLimitError` → `LlmRateLimited`; any other `openai.APIError` → `LlmFailed(detail)`, where `detail` is the SDK exception's `message` attribute, which the service appends to NOTE-23's "returned an error" text. The SDK keeps its default two retries for connection errors, 429, and 5xx; the service never retries those itself. Tests use `FakeLlmClient`, which returns queued `LlmReply` values or raises queued errors and records every `messages` list it received.
+The adapter maps SDK errors to domain errors, checking subclasses first: `APITimeoutError` → `LlmTimeout`; `APIConnectionError` → `LlmUnreachable`; `AuthenticationError` → `LlmAuthRejected`; `RateLimitError` → `LlmRateLimited`; any other `openai.APIError` → `LlmFailed(detail)`, where `detail` is the `message` field of the exception's `body` (the SDK keeps the provider's error object there; a list body is unwrapped to its first item), else `body` when it is a non-empty string, else the exception's `message` attribute, which the service appends to NOTE-23's "returned an error" text. The SDK keeps its default two retries for connection errors, 429, and 5xx; the service never retries those itself. Tests use `FakeLlmClient`, which returns queued `LlmReply` values or raises queued errors and records every `messages` list it received.
 
 ### Chunker
 
@@ -165,7 +165,7 @@ Order of operations - every check before any model request, every model request 
 - **Dependencies**: StudyPack
 - **Reuses**: none
 
-Layout, top to bottom (NOTE-08): `# <title>`; `<source_url>` as `[<source_url>](<source_url>)`; `## Summary` and the summary; `## Key Takeaways` and `- <takeaway>` per line; per topic `## <title> [<time>](https://youtu.be/<video_id>?t=<int(start)>)`, the explanation, `### <subtopic title>` and its explanation per subtopic, then `**Definitions**` with `- **<term>**: <definition>`, `**Key concepts**` with `- <concept>`, `**Examples**` with `- <example>`. A list block with no items is omitted. Blocks are separated by one blank line; the file ends with a newline. Text placed on a single line - the title, topic and subtopic titles, each takeaway, term, definition, key concept, and example - has every whitespace run, newlines included, collapsed to one space; explanations and the summary keep their line breaks.
+Layout, top to bottom (NOTE-08): `# <title>`; `<source_url>` as `[<source_url>](<source_url>)`; `## Summary` and the summary; `## Key Takeaways` and `- <takeaway>` per line; per topic `## <title> [<time>](https://youtu.be/<video_id>?t=<int(start)>)`, the explanation, `### <subtopic title>` and its explanation per subtopic, then `**Definitions**` with `- **<term>**: <definition>`, `**Key concepts**` with `- <concept>`, `**Examples**` with `- <example>`. A list block with no items is omitted. Blocks are separated by one blank line; the file ends with a newline. In a topic heading, `\`, `[`, and `]` in the title are escaped with a backslash so the timestamp link stays intact. Text placed on a single line - the title, topic and subtopic titles, each takeaway, term, definition, key concept, and example - has every whitespace run, newlines included, collapsed to one space; explanations and the summary keep their line breaks.
 
 ### Notes store
 

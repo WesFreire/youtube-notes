@@ -146,13 +146,13 @@ class NotesService:
         except NoTranscript:
             message = (
                 f"No transcript found for video {video_id}; "
-                "run youtube-notes ingest <url> first"
+                f"run youtube-notes ingest {url} first"
             )
             return NotesResult(ok=False, error_message=message)
         except InvalidStoredFiles:
             message = (
                 f"Stored files for video {video_id} are invalid; "
-                "run youtube-notes ingest <url> --force"
+                f"run youtube-notes ingest {url} --force"
             )
             return NotesResult(ok=False, error_message=message)
         except (MissingSetting, LlmError) as error:

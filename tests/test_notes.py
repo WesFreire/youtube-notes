@@ -521,14 +521,15 @@ def test_provider_error_fails_with_its_message_and_writes_nothing(
 
 @pytest.mark.parametrize("req", ["NOTE-17"])
 def test_missing_transcript_fails_without_request(req, make_notes_service, workdir):
+    url = f"https://youtu.be/{VIDEO_ID}?si=share123"
     llm = FakeLlmClient([])
 
-    result = make_notes_service(llm).run(WATCH_URL, force=False)
+    result = make_notes_service(llm).run(url, force=False)
 
     assert not result.ok
     assert result.error_message == (
         f"No transcript found for video {VIDEO_ID}; "
-        "run youtube-notes ingest <url> first"
+        f"run youtube-notes ingest {url} first"
     )
     assert llm.requests == []
 
@@ -573,7 +574,7 @@ def test_invalid_stored_files_fail_without_request(
     assert not result.ok
     assert result.error_message == (
         f"Stored files for video {VIDEO_ID} are invalid; "
-        "run youtube-notes ingest <url> --force"
+        f"run youtube-notes ingest {WATCH_URL} --force"
     )
     assert llm.requests == []
     assert not (out / "study_pack.json").exists()

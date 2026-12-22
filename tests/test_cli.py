@@ -340,7 +340,7 @@ def test_notes_without_transcript_exits_one_with_message(
     assert result.exit_code == 1
     assert result.stderr == (
         f"No transcript found for video {VIDEO_ID}; "
-        "run youtube-notes ingest <url> first\n"
+        f"run youtube-notes ingest {WATCH_URL} first\n"
     )
     assert llm.requests == []
 
