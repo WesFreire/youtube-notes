@@ -223,3 +223,52 @@ def test_llm_client_maps_sdk_errors_to_messages(req, kind):
         client.complete([{"role": "user", "content": "hi"}])
 
     assert raised.value.message == message
+
+
+def _client_answering(status, **response):
+    import httpx2
+    import openai
+
+    from youtube_notes.notes.llm import OpenAICompatibleClient
+
+    def handler(request):
+        return httpx2.Response(status, **response)
+
+    sdk = openai.OpenAI(
+        api_key="secret",
+        base_url="http://localhost/v1/",
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+    )
+    return OpenAICompatibleClient(_settings(), client=sdk)
+
+
+@pytest.mark.parametrize(
+    "status,response,detail",
+    [
+        (
+            400,
+            {"json": {"error": {"message": "model 'x' not found", "type": "invalid"}}},
+            "model 'x' not found",
+        ),
+        (
+            400,
+            {"json": [{"error": {"code": 400, "message": "Model is not supported",
+                                 "status": "INVALID_ARGUMENT"}}]},
+            "Model is not supported",
+        ),
+        (500, {"text": "upstream exploded"}, "upstream exploded"),
+    ],
+)
+@pytest.mark.parametrize("req", ["NOTE-23"])
+def test_llm_client_reports_the_providers_own_error_message(
+    req, status, response, detail
+):
+    from youtube_notes.notes.llm import LlmFailed
+
+    client = _client_answering(status, **response)
+
+    with pytest.raises(LlmFailed) as raised:
+        client.complete([{"role": "user", "content": "hi"}])
+
+    assert raised.value.message == f"The model provider returned an error: {detail}"

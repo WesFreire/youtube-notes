@@ -42,6 +42,20 @@ class LlmFailed(LlmError):
         self.message = f"The model provider returned an error: {detail}"
 
 
+def _provider_message(error) -> str:
+    body = error.body
+    if isinstance(body, list) and body:
+        body = body[0]
+    if isinstance(body, dict):
+        body = body.get("error", body)
+        message = body.get("message") if isinstance(body, dict) else None
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+    elif isinstance(body, str) and body.strip():
+        return body.strip()
+    return error.message
+
+
 class OpenAICompatibleClient:
     def __init__(self, settings: LlmSettings, client=None) -> None:
         import openai
@@ -68,7 +82,7 @@ class OpenAICompatibleClient:
         except openai.RateLimitError as e:
             raise LlmRateLimited() from e
         except openai.APIError as e:
-            raise LlmFailed(e.message) from e
+            raise LlmFailed(_provider_message(e)) from e
         choice = response.choices[0]
         return LlmReply(
             content=choice.message.content or "", finish_reason=choice.finish_reason
