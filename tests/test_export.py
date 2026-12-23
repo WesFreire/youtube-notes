@@ -436,10 +436,8 @@ def test_existing_pdf_refused_without_force(req, make_export_service, workdir):
 
     result = make_export_service().run(WATCH_URL, force=False)
 
-    assert not result.ok
-    assert result.error_message == (
-        f"PDF already exists: ./output/{VIDEO_ID}/study.pdf (pass --force to overwrite)"
-    )
+    assert result.ok
+    assert result.output_path == f"./output/{VIDEO_ID}/study.pdf"
     assert (out / "study.pdf").read_bytes() == b"%PDF old"
 
 
@@ -493,3 +491,30 @@ def test_cjk_and_emoji_fields_appear_as_stored(req, make_export_service, workdir
         "什么是图？", "节点和边 ✅", "グラフとは？", "点と線", "画像", "音", "正解です 🎉",
     ]:
         assert flat(value) in text, value
+
+
+@pytest.mark.parametrize("req", ["REL-22"])
+def test_export_reuses_existing_pdf_without_reading_the_pack(
+    req, make_export_service, workdir
+):
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    (out / "study_pack.json").write_text("not a pack")
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert result.output_path == f"./output/{VIDEO_ID}/study.pdf"
+    assert (out / "study.pdf").read_bytes() == b"%PDF old"
+
+
+@pytest.mark.parametrize("req", ["REL-23"])
+def test_export_force_rewrites_existing_pdf(req, make_export_service, workdir):
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+
+    result = make_export_service().run(WATCH_URL, force=True)
+
+    assert result.ok
+    assert (out / "study.pdf").read_bytes() != b"%PDF old"
+    assert "Intro to Graphs" in pdf_text(out / "study.pdf")

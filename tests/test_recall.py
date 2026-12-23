@@ -815,6 +815,18 @@ def test_recall_cache_hit_rewrites_missing_markdown(
     assert llm.requests == []
 
 
+@pytest.mark.parametrize("req", ["REL-24"])
+def test_recall_force_drops_pdf_and_warns(req, make_recall_service, workdir):
+    out = _seed_recall_with_pdf(workdir)
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert result.ok
+    assert not (out / "study.pdf").exists()
+    assert result.warnings == [PDF_WARNING]
+
+
 @pytest.mark.parametrize("req", ["PDF-20"])
 def test_recall_force_failure_restores_pdf(req, make_recall_service, workdir, monkeypatch):
     out = _seed_recall_with_pdf(workdir)

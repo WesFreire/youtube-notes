@@ -67,11 +67,13 @@ class ExportService:
         return ExportResult(ok=False, error_message=message)
 
     def _run(self, video_id: str, force: bool) -> ExportResult:
+        if self.store.pdf_exists(video_id) and not force:
+            return ExportResult(
+                ok=True, output_path=f"./output/{video_id}/study.pdf"
+            )
         pack, pack_bytes = self._read(video_id)
         if not pack.flashcards or not pack.quizzes:
             raise NoRecallItems()
-        if self.store.pdf_exists(video_id) and not force:
-            raise OutputExists(self.store.pdf_path(video_id))
         pdf_bytes = render_pdf(pack)
         if not _readable(pdf_bytes, pack.title):
             return ExportResult(ok=False, error_message=EXPORT_FAILED)

@@ -148,9 +148,10 @@ def recall(
 def export(
     url: str,
     force: Annotated[bool, typer.Option("--force")] = False,
+    refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Write a printable PDF of saved study notes to ./output/<video_id>."""
-    result = export_service_factory().run(url, force)
+    result = export_service_factory().run(url, force or refresh)
     if not result.ok:
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)

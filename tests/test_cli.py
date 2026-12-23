@@ -884,10 +884,8 @@ def test_export_existing_pdf_exits_one(req, use_export_service, workdir):
 
     result = runner.invoke(app, ["export", WATCH_URL])
 
-    assert result.exit_code == 1
-    assert result.stderr == (
-        f"PDF already exists: ./output/{VIDEO_ID}/study.pdf (pass --force to overwrite)\n"
-    )
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/study.pdf\n"
     assert (out / "study.pdf").read_bytes() == b"%PDF old"
 
 
@@ -1056,3 +1054,38 @@ def test_recall_refresh_flag_regenerates_matching_items(
     assert result.exit_code == 0
     assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
     assert "New?" in (out / "recall.md").read_text()
+
+
+@pytest.mark.parametrize("req", ["REL-23"])
+def test_export_refresh_flag_rewrites_pdf(req, use_export_service, workdir):
+    from conftest import seed_recall_pack
+
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    use_export_service()
+
+    result = runner.invoke(app, ["export", WATCH_URL, "--refresh"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/study.pdf\n"
+    assert (out / "study.pdf").read_bytes() != b"%PDF old"
+
+
+@pytest.mark.parametrize("req", ["REL-24"])
+def test_recall_refresh_drops_pdf_and_warns(req, use_recall_service, workdir):
+    from conftest import card, quiz, recall_reply, seed_pack
+    from fakes import FakeLlmClient
+
+    out = seed_pack(workdir, flashcards=[card()], quizzes=[quiz()])
+    (out / "recall.md").write_text("old recall")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    use_recall_service(FakeLlmClient([recall_reply()]))
+
+    result = runner.invoke(app, ["recall", WATCH_URL, "--refresh"])
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        f"Warning: removed PDF for {VIDEO_ID}; "
+        f"run youtube-notes export {WATCH_URL} to regenerate\n"
+    )
+    assert not (out / "study.pdf").exists()

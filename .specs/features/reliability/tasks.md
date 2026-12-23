@@ -28,7 +28,7 @@
 - [x] **S7** Recall model miss, partial recall, `--refresh`/`--force`, invalid pack - REL-18, REL-19, REL-20, REL-49
   Where: `src/youtube_notes/recall/service.py`, `src/youtube_notes/recall/store.py`, `tests/test_recall.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
-- [ ] **S8** Export cache hit, `--refresh`/`--force` rewrite, recall refresh drops the PDF - REL-22, REL-23, REL-24
+- [x] **S8** Export cache hit, `--refresh`/`--force` rewrite, recall refresh drops the PDF - REL-22, REL-23, REL-24
   Where: `src/youtube_notes/export/service.py`, `src/youtube_notes/recall/service.py`, `src/youtube_notes/cli.py`, `tests/test_export.py`, `tests/test_recall.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
 - [ ] **S9** Read `youtube-notes.toml` keys; env wins for model; `--language` wins; API key stays in env/`.env` - REL-25, REL-26, REL-27, REL-28
