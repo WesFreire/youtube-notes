@@ -511,3 +511,22 @@ def test_recall_prints_recall_path_and_exits_zero(req, use_recall_service, workd
     assert result.stdout == f"./output/{VIDEO_ID}/recall.md\n"
     assert result.stderr == ""
     assert (out / "recall.md").is_file()
+
+
+@pytest.mark.parametrize("req", ["RECALL-13"])
+def test_recall_invalid_items_exit_one_with_message(req, use_recall_service, workdir):
+    from conftest import recall_reply, seed_pack
+    from fakes import FakeLlmClient
+
+    out = seed_pack(workdir)
+    bad = recall_reply(quizzes=[])
+    use_recall_service(FakeLlmClient([bad, bad]))
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == (
+        f"The model returned invalid recall items for video {VIDEO_ID}\n"
+    )
+    assert not (out / "recall.md").exists()

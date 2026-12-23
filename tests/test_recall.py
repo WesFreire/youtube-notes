@@ -280,3 +280,56 @@ def test_question_sections_hold_no_answers(req, make_recall_service, workdir):
     assert "SECRET-ANSWER" not in questions
     assert "SECRET-WHY" not in questions
     assert "SECRET-ANSWER" in answers and "SECRET-WHY" in answers
+
+
+def _bad_replies():
+    from youtube_notes.notes.llm import LlmReply
+
+    return [
+        LlmReply(content="not json", finish_reason="stop"),
+        recall_reply(quizzes=[quiz(choices=["A", "B"])]),
+        recall_reply(flashcards=[card(start=9.0)]),
+        recall_reply(quizzes=[]),
+        recall_reply(finish_reason="length"),
+    ]
+
+
+@pytest.mark.parametrize("bad", range(5))
+@pytest.mark.parametrize("req", ["RECALL-12"])
+def test_invalid_reply_is_retried_once_with_the_error(
+    req, bad, make_recall_service, workdir
+):
+    out = seed_pack(workdir)
+    first = _bad_replies()[bad]
+    llm = FakeLlmClient([first, recall_reply()])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert len(llm.requests) == 2
+    retry = llm.requests[1]
+    assert retry[:2] == llm.requests[0]
+    assert retry[2] == {"role": "assistant", "content": first.content}
+    assert retry[3]["role"] == "user"
+    assert retry[3]["content"].startswith("Your reply was invalid: ")
+    assert json.loads((out / "study_pack.json").read_text())["flashcards"] == [card()]
+
+
+@pytest.mark.parametrize("bad", range(5))
+@pytest.mark.parametrize("req", ["RECALL-13"])
+def test_second_invalid_reply_fails_and_writes_nothing(
+    req, bad, make_recall_service, workdir
+):
+    out = seed_pack(workdir)
+    before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([_bad_replies()[bad], _bad_replies()[bad]])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"The model returned invalid recall items for video {VIDEO_ID}"
+    )
+    assert len(llm.requests) == 2
+    assert (out / "study_pack.json").read_bytes() == before
+    assert not (out / "recall.md").exists()

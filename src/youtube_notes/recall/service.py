@@ -3,13 +3,17 @@ from typing import Callable
 
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.llm import LlmClient
-from youtube_notes.notes.models import RecallBatch, StudyPack
-from youtube_notes.notes.prompts import parse_reply
+from youtube_notes.notes.models import RecallBatch, StudyPack, Topic
+from youtube_notes.notes.prompts import InvalidReply, parse_reply, retry_messages
 from youtube_notes.recall.markdown import render_recall
 from youtube_notes.recall.prompts import check_batch, recall_messages
 from youtube_notes.recall.store import RecallStore
 
 RECALL_FAILED = "Recall generation failed"
+
+
+class InvalidRecallItems(Exception):
+    pass
 
 
 @dataclass
@@ -31,8 +35,24 @@ class RecallService:
             return RecallResult(ok=False, error_message="Invalid YouTube video URL")
         try:
             return self._run(video_id, force)
+        except InvalidRecallItems:
+            message = f"The model returned invalid recall items for video {video_id}"
+            return RecallResult(ok=False, error_message=message)
         except Exception:
             return RecallResult(ok=False, error_message=RECALL_FAILED)
+
+    def _ask(self, llm: LlmClient, topics: list[Topic], language: str) -> RecallBatch:
+        messages = recall_messages(topics, language)
+        for attempt in range(2):
+            reply = llm.complete(messages)
+            try:
+                batch = parse_reply(reply, RecallBatch)
+                check_batch(batch, topics)
+                return batch
+            except InvalidReply as error:
+                if attempt == 1:
+                    raise InvalidRecallItems() from error
+                messages = retry_messages(messages, reply, str(error))
 
     def _run(self, video_id: str, force: bool) -> RecallResult:
         path = self.store.pack_path(video_id)
@@ -40,10 +60,7 @@ class RecallService:
             pack_bytes = path.read_bytes()
         pack = StudyPack.model_validate_json(pack_bytes)
         llm = self.llm_factory()
-        batch = parse_reply(
-            llm.complete(recall_messages(pack.topics, pack.language_code)), RecallBatch
-        )
-        check_batch(batch, pack.topics)
+        batch = self._ask(llm, pack.topics, pack.language_code)
         pack = pack.model_copy(
             update={
                 "flashcards": sorted(batch.flashcards, key=lambda c: c.start),
