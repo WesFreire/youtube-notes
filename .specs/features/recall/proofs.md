@@ -1,6 +1,6 @@
 # recall proofs
 
-**HEAD**: 2a208af
+**HEAD**: f753f69
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 31 pass, 0 fail
@@ -58,5 +58,5 @@ tests/test_recall.py::test_notes_force_drops_recall_and_warns[RECALL-22-False-Tr
 tests/test_recall.py::test_notes_force_without_recall_has_no_warning[RECALL-22] PASSED [ 99%]
 tests/test_recall.py::test_notes_force_failure_restores_recall[RECALL-22] PASSED [100%]
 
-============================= 255 passed in 0.60s ==============================
+============================= 255 passed in 0.72s ==============================
 ```
