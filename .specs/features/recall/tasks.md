@@ -29,5 +29,5 @@
 ## Handoff
 
 **Settled mid-build:** ingest --force now counts a lone recall.md as notes for the NOTE-25 warning (S11)
-**Dispatched:** Verifier at 2a208af
+**Dispatched:** Verifier at 2a208af, returned PASS
 **Walked:** none
