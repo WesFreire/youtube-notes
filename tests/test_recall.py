@@ -535,3 +535,111 @@ def test_invalid_url_fails_without_request(req, url, workdir):
     assert not result.ok
     assert result.error_message == "Invalid YouTube video URL"
     assert factory.calls == 0
+
+
+def _seed_old_recall(workdir, with_lists=True, with_md=True):
+    fields = {"flashcards": [card("Old?", 1.36)], "quizzes": [quiz("Old", 1.36)]} if with_lists else {}
+    out = seed_pack(workdir, **fields)
+    if with_md:
+        (out / "recall.md").write_text("old recall")
+    return out
+
+
+@pytest.mark.parametrize(
+    "with_lists,with_md", [(True, True), (True, False), (False, True)]
+)
+@pytest.mark.parametrize("req", ["RECALL-16"])
+def test_existing_recall_without_force_refuses_without_request(
+    req, with_lists, with_md, make_recall_service, workdir
+):
+    out = _seed_old_recall(workdir, with_lists, with_md)
+    pack_before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Recall items already exist: ./output/{VIDEO_ID}/recall.md "
+        "(pass --force to overwrite)"
+    )
+    assert llm.requests == []
+    assert (out / "study_pack.json").read_bytes() == pack_before
+    if with_md:
+        assert (out / "recall.md").read_text() == "old recall"
+    else:
+        assert not (out / "recall.md").exists()
+
+
+@pytest.mark.parametrize("req", ["RECALL-16"])
+def test_empty_recall_lists_do_not_count_as_existing(req, make_recall_service, workdir):
+    seed_pack(workdir, flashcards=[], quizzes=[])
+    llm = FakeLlmClient([recall_reply()])
+
+    assert make_recall_service(llm).run(WATCH_URL, force=False).ok
+
+
+@pytest.mark.parametrize("req", ["RECALL-17"])
+def test_force_replaces_recall_lists_and_markdown(req, make_recall_service, workdir):
+    out = _seed_old_recall(workdir)
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert result.ok
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
+    assert [q["stem"] for q in pack["quizzes"]] == ["New"]
+    assert "New?" in (out / "recall.md").read_text()
+    assert "Old?" not in (out / "recall.md").read_text()
+
+
+def _fail_placing_recall_md(monkeypatch):
+    from pathlib import Path
+
+    real_rename = Path.rename
+
+    def rename(self, target):
+        if Path(target).name == "recall.md" and ".recall-tmp-" in str(self):
+            raise OSError("disk full")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+
+@pytest.mark.parametrize("req", ["RECALL-18"])
+def test_failure_while_publishing_keeps_previous_pack_and_recall(
+    req, make_recall_service, workdir, monkeypatch
+):
+    out = _seed_old_recall(workdir)
+    pack_before = (out / "study_pack.json").read_bytes()
+    _fail_placing_recall_md(monkeypatch)
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert not result.ok
+    assert result.error_message == "Recall generation failed"
+    assert (out / "study_pack.json").read_bytes() == pack_before
+    assert (out / "recall.md").read_text() == "old recall"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "metadata.json", "notes.md", "recall.md", "study_pack.json", "transcript.json"
+    ]
+
+
+@pytest.mark.parametrize("req", ["RECALL-18"])
+def test_failure_while_publishing_leaves_no_new_recall(
+    req, make_recall_service, workdir, monkeypatch
+):
+    out = seed_pack(workdir)
+    pack_before = (out / "study_pack.json").read_bytes()
+    _fail_placing_recall_md(monkeypatch)
+    llm = FakeLlmClient([recall_reply()])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert (out / "study_pack.json").read_bytes() == pack_before
+    assert sorted(p.name for p in out.iterdir()) == [
+        "metadata.json", "notes.md", "study_pack.json", "transcript.json"
+    ]

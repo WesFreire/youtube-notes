@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Callable
 
+from youtube_notes.ingest.store import OutputExists
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.llm import LlmClient, LlmError
 from youtube_notes.notes.models import (
@@ -69,6 +70,12 @@ class RecallService:
                 f"run youtube-notes notes {url} --force"
             )
             return RecallResult(ok=False, error_message=message)
+        except OutputExists:
+            message = (
+                f"Recall items already exist: ./output/{video_id}/recall.md "
+                "(pass --force to overwrite)"
+            )
+            return RecallResult(ok=False, error_message=message)
         except InvalidRecallItems:
             message = f"The model returned invalid recall items for video {video_id}"
             return RecallResult(ok=False, error_message=message)
@@ -108,6 +115,8 @@ class RecallService:
 
     def _run(self, video_id: str, force: bool) -> RecallResult:
         pack, pack_bytes = self._read(video_id)
+        if not force and self.store.recall_exists(video_id):
+            raise OutputExists(video_id)
         llm = self.llm_factory()
         flashcards: list[Flashcard] = []
         quizzes: list[QuizItem] = []

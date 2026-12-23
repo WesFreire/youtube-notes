@@ -725,3 +725,24 @@ def test_recall_invalid_url_exits_one(req, use_recall_service, workdir):
     assert result.stderr == "Invalid YouTube video URL\n"
     assert result.stdout == ""
     assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["RECALL-16"])
+def test_recall_existing_exits_one_and_force_replaces(req, use_recall_service, workdir):
+    from conftest import recall_reply, seed_pack
+    from fakes import FakeLlmClient
+
+    out = seed_pack(workdir)
+    (out / "recall.md").write_text("old recall")
+    use_recall_service(FakeLlmClient([recall_reply()]))
+
+    refused = runner.invoke(app, ["recall", WATCH_URL])
+    replaced = runner.invoke(app, ["recall", WATCH_URL, "--force"])
+
+    assert refused.exit_code == 1
+    assert refused.stderr == (
+        f"Recall items already exist: ./output/{VIDEO_ID}/recall.md "
+        "(pass --force to overwrite)\n"
+    )
+    assert replaced.exit_code == 0
+    assert (out / "recall.md").read_text() != "old recall"
