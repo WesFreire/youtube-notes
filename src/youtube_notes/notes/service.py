@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from youtube_notes.ingest.models import MetadataDocument, Snippet, TranscriptDocument
@@ -41,6 +41,7 @@ class NotesResult:
     ok: bool
     output_path: str | None = None
     error_message: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 def check_starts(notes: ChunkNotes, snippets: list[Snippet]) -> None:
@@ -133,7 +134,7 @@ class NotesService:
         except InvalidVideoUrl:
             return NotesResult(ok=False, error_message="Invalid YouTube video URL")
         try:
-            return self._run(video_id, force)
+            return self._run(video_id, url, force)
         except InvalidStudyNotes:
             message = f"The model returned invalid study notes for video {video_id}"
             return NotesResult(ok=False, error_message=message)
@@ -161,7 +162,7 @@ class NotesService:
         except Exception:
             return NotesResult(ok=False, error_message=NOTES_FAILED)
 
-    def _run(self, video_id: str, force: bool) -> NotesResult:
+    def _run(self, video_id: str, url: str, force: bool) -> NotesResult:
         transcript, metadata, transcript_bytes = self._read(video_id)
         if self.store.pack_exists(video_id) and not force:
             raise OutputExists(video_id)
@@ -188,5 +189,12 @@ class NotesService:
             takeaways=summary.takeaways,
             topics=topics,
         )
-        self.store.publish(pack, render_markdown(pack), force, transcript_bytes)
-        return NotesResult(ok=True, output_path=f"./output/{video_id}/notes.md")
+        warnings = []
+        if self.store.publish(pack, render_markdown(pack), force, transcript_bytes):
+            warnings.append(
+                f"Warning: removed recall items for {video_id}; "
+                f"run youtube-notes recall {url} to regenerate"
+            )
+        return NotesResult(
+            ok=True, output_path=f"./output/{video_id}/notes.md", warnings=warnings
+        )

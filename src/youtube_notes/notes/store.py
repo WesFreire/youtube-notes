@@ -6,6 +6,7 @@ from youtube_notes.ingest.store import OutputExists, TranscriptStore
 from youtube_notes.notes.models import StudyPack
 
 NAMES = ("study_pack.json", "notes.md")
+RECALL_MD = "recall.md"
 
 
 class TranscriptChanged(Exception):
@@ -20,9 +21,19 @@ class NotesStore:
     def pack_exists(self, video_id: str) -> bool:
         return (self.output_root / video_id / "study_pack.json").exists()
 
+    def _holds_recall(self, video_id: str) -> bool:
+        target = self.output_root / video_id
+        if (target / RECALL_MD).exists():
+            return True
+        try:
+            old = StudyPack.model_validate_json((target / "study_pack.json").read_text())
+        except (OSError, ValueError):
+            return False
+        return bool(old.flashcards or old.quizzes)
+
     def publish(
         self, pack: StudyPack, markdown: str, force: bool, transcript_bytes: bytes
-    ) -> Path:
+    ) -> bool:
         target = self.output_root / pack.video_id
         with self.transcripts.lock(pack.video_id):
             transcript = target / "transcript.json"
@@ -30,6 +41,7 @@ class NotesStore:
                 raise TranscriptChanged(pack.video_id)
             if self.pack_exists(pack.video_id) and not force:
                 raise OutputExists(pack.video_id)
+            dropped_recall = self._holds_recall(pack.video_id)
             tmp = target / f".notes-tmp-{os.getpid()}"
             backup = target / f".notes-bak-{os.getpid()}"
             placed: list[str] = []
@@ -39,7 +51,7 @@ class NotesStore:
                 (tmp / "study_pack.json").write_text(pack.model_dump_json(indent=2))
                 (tmp / "notes.md").write_text(markdown)
                 StudyPack.model_validate_json((tmp / "study_pack.json").read_text())
-                for name in NAMES:
+                for name in (*NAMES, RECALL_MD):
                     if (target / name).exists():
                         backup.mkdir(exist_ok=True)
                         (target / name).rename(backup / name)
@@ -57,4 +69,4 @@ class NotesStore:
                 raise
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(backup, ignore_errors=True)
-        return target / "notes.md"
+        return dropped_recall

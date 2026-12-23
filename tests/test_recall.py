@@ -3,6 +3,7 @@ import json
 import pytest
 
 from conftest import (
+    seed_ingest,
     VIDEO_ID,
     WATCH_URL,
     card,
@@ -537,7 +538,9 @@ def test_invalid_url_fails_without_request(req, url, workdir):
     assert factory.calls == 0
 
 
-def _seed_old_recall(workdir, with_lists=True, with_md=True):
+def _seed_old_recall(workdir, with_lists=True, with_md=True, ingest=False):
+    if ingest:
+        seed_ingest(workdir)
     fields = {"flashcards": [card("Old?", 1.36)], "quizzes": [quiz("Old", 1.36)]} if with_lists else {}
     out = seed_pack(workdir, **fields)
     if with_md:
@@ -643,3 +646,69 @@ def test_failure_while_publishing_leaves_no_new_recall(
     assert sorted(p.name for p in out.iterdir()) == [
         "metadata.json", "notes.md", "study_pack.json", "transcript.json"
     ]
+
+
+def _notes_force(make_notes_service, workdir, monkeypatch=None):
+    from conftest import summary_reply, topic, topics_reply
+
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+    return make_notes_service(llm).run(WATCH_URL, force=True)
+
+
+RECALL_WARNING = (
+    f"Warning: removed recall items for {VIDEO_ID}; "
+    f"run youtube-notes recall {WATCH_URL} to regenerate"
+)
+
+
+@pytest.mark.parametrize(
+    "with_lists,with_md", [(True, True), (True, False), (False, True)]
+)
+@pytest.mark.parametrize("req", ["RECALL-22"])
+def test_notes_force_drops_recall_and_warns(
+    req, with_lists, with_md, make_notes_service, workdir
+):
+    out = _seed_old_recall(workdir, with_lists, with_md, ingest=True)
+
+    result = _notes_force(make_notes_service, workdir)
+
+    assert result.ok
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert pack["flashcards"] == [] and pack["quizzes"] == []
+    assert not (out / "recall.md").exists()
+    assert result.warnings == [RECALL_WARNING]
+
+
+@pytest.mark.parametrize("req", ["RECALL-22"])
+def test_notes_force_without_recall_has_no_warning(req, make_notes_service, workdir):
+    seed_ingest(workdir)
+    seed_pack(workdir)
+
+    result = _notes_force(make_notes_service, workdir)
+
+    assert result.ok
+    assert result.warnings == []
+
+
+@pytest.mark.parametrize("req", ["RECALL-22"])
+def test_notes_force_failure_restores_recall(
+    req, make_notes_service, workdir, monkeypatch
+):
+    from pathlib import Path
+
+    out = _seed_old_recall(workdir, ingest=True)
+    pack_before = (out / "study_pack.json").read_bytes()
+    real_rename = Path.rename
+
+    def rename(self, target):
+        if Path(target).name == "notes.md" and ".notes-tmp-" in str(self):
+            raise OSError("disk full")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+    result = _notes_force(make_notes_service, workdir)
+
+    assert not result.ok
+    assert (out / "study_pack.json").read_bytes() == pack_before
+    assert (out / "recall.md").read_text() == "old recall"

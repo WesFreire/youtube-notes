@@ -746,3 +746,23 @@ def test_recall_existing_exits_one_and_force_replaces(req, use_recall_service, w
     )
     assert replaced.exit_code == 0
     assert (out / "recall.md").read_text() != "old recall"
+
+
+@pytest.mark.parametrize("req", ["RECALL-22"])
+def test_notes_force_prints_recall_warning(req, use_notes_service, workdir):
+    from conftest import seed_ingest, seed_pack, summary_reply, topic, topics_reply
+    from fakes import FakeLlmClient
+
+    seed_ingest(workdir)
+    out = seed_pack(workdir)
+    (out / "recall.md").write_text("old recall")
+    use_notes_service(FakeLlmClient([topics_reply(topic()), summary_reply()]))
+
+    result = runner.invoke(app, ["notes", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        f"Warning: removed recall items for {VIDEO_ID}; "
+        f"run youtube-notes recall {WATCH_URL} to regenerate\n"
+    )
+    assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
