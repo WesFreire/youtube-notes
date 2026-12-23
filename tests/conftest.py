@@ -81,6 +81,7 @@ def summary_reply(summary="A lecture on graphs.", takeaways=("Graphs model links
 def make_notes_service(workdir):
     def build(llm, **limits) -> NotesService:
         root = workdir / "output"
+        limits.setdefault("model", "fixture-model")
         return NotesService(
             llm_factory=lambda: llm,
             store=NotesStore(root, TranscriptStore(root)),

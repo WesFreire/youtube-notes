@@ -881,3 +881,70 @@ def test_notes_force_cli_prints_pdf_warning(req, use_notes_service, workdir):
     assert result.exit_code == 0
     assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
     assert result.stderr == PDF_WARNING + "\n"
+
+
+def _seed_cached_pack(workdir, **fields):
+    from conftest import seed_pack
+
+    seed_ingest(workdir)
+    fields.setdefault("model", "fixture-model")
+    return seed_pack(workdir, **fields)
+
+
+@pytest.mark.parametrize("req", ["REL-08"])
+def test_notes_reuses_pack_when_model_and_language_match(
+    req, make_notes_service, workdir
+):
+    out = _seed_cached_pack(workdir)
+    (out / "notes.md").write_text("# cached notes\n")
+    before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert (out / "study_pack.json").read_bytes() == before
+    assert (out / "notes.md").read_text() == "# cached notes\n"
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["REL-09"])
+def test_notes_cache_hit_prints_notes_path_and_makes_no_request(
+    req, make_notes_service, workdir
+):
+    _seed_cached_pack(workdir)
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert result.output_path == f"./output/{VIDEO_ID}/notes.md"
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["REL-10"])
+def test_notes_cache_hit_rewrites_missing_markdown(req, make_notes_service, workdir):
+    out = _seed_cached_pack(workdir)
+    notes = out / "notes.md"
+    if notes.exists():
+        notes.unlink()
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert notes.is_file()
+    assert "Intro to Graphs" in notes.read_text()
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["REL-12"])
+def test_notes_success_stores_model_name(req, make_notes_service, workdir):
+    seed_ingest(workdir)
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    pack = json.loads((workdir / "output" / VIDEO_ID / "study_pack.json").read_text())
+    assert result.ok
+    assert pack["model"] == "fixture-model"

@@ -43,9 +43,18 @@ def _default_llm():
 
 
 def _default_notes_service() -> NotesService:
-    root = Path.cwd() / "output"
+    import os
+
+    from youtube_notes.config import load_app_config
+
+    config = load_app_config(Path.cwd(), os.environ)
+    root = config.output_root
     return NotesService(
-        llm_factory=_default_llm, store=NotesStore(root, TranscriptStore(root))
+        llm_factory=_default_llm,
+        store=NotesStore(root, TranscriptStore(root)),
+        model=config.model,
+        api_key=config.api_key,
+        output_label=config.output_label,
     )
 
 

@@ -77,11 +77,17 @@ class NotesService:
         store: NotesStore,
         chunk_limit: int = CHUNK_CHARS,
         summary_limit: int = SUMMARY_CHARS,
+        model: str | None = None,
+        api_key: str | None = None,
+        output_label: str = "./output",
     ) -> None:
         self.llm_factory = llm_factory
         self.store = store
         self.chunk_limit = chunk_limit
         self.summary_limit = summary_limit
+        self.model = model
+        self.api_key = api_key
+        self.output_label = output_label
 
     def _read(
         self, video_id: str
@@ -164,7 +170,16 @@ class NotesService:
 
     def _run(self, video_id: str, url: str, force: bool) -> NotesResult:
         transcript, metadata, transcript_bytes = self._read(video_id)
-        if self.store.pack_exists(video_id) and not force:
+        if not force and self.store.pack_exists(video_id):
+            hit = self._cache_hit(video_id, transcript.language_code)
+            if hit is not None:
+                notes_path = self.store.output_root / video_id / "notes.md"
+                if not notes_path.is_file():
+                    self.store.write_markdown(video_id, render_markdown(hit))
+                return NotesResult(
+                    ok=True,
+                    output_path=f"{self.output_label}/{video_id}/notes.md",
+                )
             raise OutputExists(video_id)
         language = transcript.language_code
 
@@ -188,6 +203,7 @@ class NotesService:
             summary=summary.summary,
             takeaways=summary.takeaways,
             topics=topics,
+            model=self.model,
         )
         warnings = []
         dropped_recall, dropped_pdf = self.store.publish(
@@ -204,5 +220,22 @@ class NotesService:
                 f"run youtube-notes export {url} to regenerate"
             )
         return NotesResult(
-            ok=True, output_path=f"./output/{video_id}/notes.md", warnings=warnings
+            ok=True,
+            output_path=f"{self.output_label}/{video_id}/notes.md",
+            warnings=warnings,
         )
+
+    def _cache_hit(self, video_id: str, language_code: str) -> StudyPack | None:
+        path = self.store.output_root / video_id / "study_pack.json"
+        try:
+            pack = StudyPack.model_validate_json(path.read_text())
+        except (OSError, ValueError):
+            return None
+        if not pack.topics:
+            return None
+        if pack.model is None or pack.model != self.model:
+            return None
+        if pack.language_code != language_code:
+            return None
+        return pack
+

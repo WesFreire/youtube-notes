@@ -73,3 +73,5 @@ class StudyPack(BaseModel):
     topics: list[Topic] = Field(min_length=1)
     flashcards: list[Flashcard] = []
     quizzes: list[QuizItem] = []
+    model: str | None = None
+    recall_model: str | None = None

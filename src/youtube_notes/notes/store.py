@@ -22,6 +22,11 @@ class NotesStore:
     def pack_exists(self, video_id: str) -> bool:
         return (self.output_root / video_id / "study_pack.json").exists()
 
+    def write_markdown(self, video_id: str, markdown: str) -> None:
+        target = self.output_root / video_id
+        with self.transcripts.lock(video_id):
+            (target / "notes.md").write_text(markdown)
+
     def _holds_recall(self, video_id: str) -> bool:
         target = self.output_root / video_id
         if (target / RECALL_MD).exists():

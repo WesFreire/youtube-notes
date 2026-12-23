@@ -14,7 +14,7 @@
 - [x] **S2** Ingest language miss, `--refresh`/`--force` replace, and invalid or partial cache - REL-04, REL-05, REL-06, REL-07
   Where: `src/youtube_notes/ingest/service.py`, `src/youtube_notes/ingest/store.py`, `tests/test_ingest.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
-- [ ] **S3** Notes cache hit, missing `notes.md` rewrite, and store `model` on success - REL-08, REL-09, REL-10, REL-12
+- [x] **S3** Notes cache hit, missing `notes.md` rewrite, and store `model` on success - REL-08, REL-09, REL-10, REL-12
   Where: `src/youtube_notes/notes/models.py`, `src/youtube_notes/notes/service.py`, `src/youtube_notes/notes/store.py`, `tests/test_notes.py`, `tests/conftest.py`
   Gate also runs: the whole suite, since `StudyPack` gains optional fields
 - [ ] **S4** Notes model miss, `--refresh`/`--force` regenerate, drop recall and PDF, invalid pack - REL-11, REL-13, REL-14, REL-15
