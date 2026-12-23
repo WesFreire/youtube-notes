@@ -132,9 +132,10 @@ def notes(
 def recall(
     url: str,
     force: Annotated[bool, typer.Option("--force")] = False,
+    refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Write flashcards and quizzes for saved study notes to ./output/<video_id>."""
-    result = recall_service_factory().run(url, force)
+    result = recall_service_factory().run(url, force or refresh)
     if not result.ok:
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)

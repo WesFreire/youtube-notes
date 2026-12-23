@@ -25,7 +25,7 @@
 - [x] **S6** Recall cache hit, missing `recall.md` rewrite, and store `recall_model` - REL-16, REL-17, REL-21, REL-39
   Where: `src/youtube_notes/recall/service.py`, `src/youtube_notes/recall/store.py`, `tests/test_recall.py`, `tests/conftest.py`
   Gate also runs: the whole suite
-- [ ] **S7** Recall model miss, partial recall, `--refresh`/`--force`, invalid pack - REL-18, REL-19, REL-20, REL-49
+- [x] **S7** Recall model miss, partial recall, `--refresh`/`--force`, invalid pack - REL-18, REL-19, REL-20, REL-49
   Where: `src/youtube_notes/recall/service.py`, `src/youtube_notes/recall/store.py`, `tests/test_recall.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
 - [ ] **S8** Export cache hit, `--refresh`/`--force` rewrite, recall refresh drops the PDF - REL-22, REL-23, REL-24

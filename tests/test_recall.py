@@ -496,7 +496,7 @@ def test_invalid_study_pack_fails_without_request(req, content, workdir):
     assert not result.ok
     assert result.error_message == (
         f"Study notes for video {VIDEO_ID} are invalid; "
-        f"run youtube-notes notes {WATCH_URL} --force"
+        f"run youtube-notes notes {WATCH_URL} --refresh"
     )
     assert factory.calls == 0
     assert (out / "study_pack.json").read_text() == content
@@ -556,22 +556,15 @@ def test_existing_recall_without_force_refuses_without_request(
     req, with_lists, with_md, make_recall_service, workdir
 ):
     out = _seed_old_recall(workdir, with_lists, with_md)
-    pack_before = (out / "study_pack.json").read_bytes()
-    llm = FakeLlmClient([])
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
 
     result = make_recall_service(llm).run(WATCH_URL, force=False)
 
-    assert not result.ok
-    assert result.error_message == (
-        f"Recall items already exist: ./output/{VIDEO_ID}/recall.md "
-        "(pass --force to overwrite)"
-    )
-    assert llm.requests == []
-    assert (out / "study_pack.json").read_bytes() == pack_before
-    if with_md:
-        assert (out / "recall.md").read_text() == "old recall"
-    else:
-        assert not (out / "recall.md").exists()
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
+    assert "New?" in (out / "recall.md").read_text()
+    assert llm.requests
 
 
 @pytest.mark.parametrize("req", ["RECALL-16"])
@@ -833,3 +826,85 @@ def test_recall_force_failure_restores_pdf(req, make_recall_service, workdir, mo
     assert not result.ok
     assert (out / "study.pdf").read_bytes() == b"%PDF old"
     assert (out / "recall.md").read_text() == "old recall"
+
+
+@pytest.mark.parametrize("recall_model", [None, "other-model"])
+@pytest.mark.parametrize("req", ["REL-18"])
+def test_recall_regenerates_when_recall_model_is_missing_or_different(
+    req, recall_model, make_recall_service, workdir
+):
+    fields = {"flashcards": [card("Old?", 1.36)], "quizzes": [quiz("Old", 1.36)]}
+    if recall_model is not None:
+        fields["recall_model"] = recall_model
+    out = seed_pack(workdir, **fields)
+    (out / "recall.md").write_text("old recall")
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
+    assert pack["recall_model"] == "fixture-model"
+    assert llm.requests
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["not json", '{"topics": []}'],
+)
+@pytest.mark.parametrize("req", ["REL-19"])
+def test_recall_invalid_pack_exits_without_regenerating(
+    req, content, make_recall_service, workdir
+):
+    out = seed_pack(workdir)
+    (out / "study_pack.json").write_text(content)
+    llm = FakeLlmClient([])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Study notes for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes notes {WATCH_URL} --refresh"
+    )
+    assert llm.requests == []
+    assert (out / "study_pack.json").read_text() == content
+
+
+@pytest.mark.parametrize("req", ["REL-20"])
+def test_recall_force_regenerates_matching_items(req, make_recall_service, workdir):
+    out = _seed_cached_recall(workdir)
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
+    assert llm.requests
+
+
+@pytest.mark.parametrize(
+    "flashcards,quizzes",
+    [([card()], []), ([], [quiz()]), ([], [])],
+)
+@pytest.mark.parametrize("req", ["REL-49"])
+def test_recall_regenerates_partial_items(
+    req, flashcards, quizzes, make_recall_service, workdir
+):
+    out = seed_pack(
+        workdir,
+        flashcards=flashcards,
+        quizzes=quizzes,
+        recall_model="fixture-model",
+    )
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
+    assert [q["stem"] for q in pack["quizzes"]] == ["New"]
+    assert llm.requests

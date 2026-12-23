@@ -74,7 +74,7 @@ class RecallService:
         except InvalidStudyPack:
             message = (
                 f"Study notes for video {video_id} are invalid; "
-                f"run youtube-notes notes {url} --force"
+                f"run youtube-notes notes {url} --refresh"
             )
             return RecallResult(ok=False, error_message=message)
         except OutputExists:
@@ -131,8 +131,7 @@ class RecallService:
             return RecallResult(
                 ok=True, output_path=f"{self.output_label}/{video_id}/recall.md"
             )
-        if not force and self.store.recall_exists(video_id):
-            raise OutputExists(video_id)
+        replace = force or self.store.recall_exists(video_id)
         llm = self.llm_factory()
         flashcards: list[Flashcard] = []
         quizzes: list[QuizItem] = []
@@ -153,7 +152,7 @@ class RecallService:
             }
         )
         warnings = []
-        if self.store.publish(pack, render_recall(pack), force, pack_bytes):
+        if self.store.publish(pack, render_recall(pack), replace, pack_bytes):
             warnings.append(
                 f"Warning: removed PDF for {video_id}; "
                 f"run youtube-notes export {url} to regenerate"

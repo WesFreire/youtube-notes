@@ -774,18 +774,14 @@ def test_recall_existing_exits_one_and_force_replaces(req, use_recall_service, w
 
     out = seed_pack(workdir)
     (out / "recall.md").write_text("old recall")
-    use_recall_service(FakeLlmClient([recall_reply()]))
+    use_recall_service(FakeLlmClient([recall_reply(), recall_reply()]))
 
-    refused = runner.invoke(app, ["recall", WATCH_URL])
+    regenerated = runner.invoke(app, ["recall", WATCH_URL])
     replaced = runner.invoke(app, ["recall", WATCH_URL, "--force"])
 
-    assert refused.exit_code == 1
-    assert refused.stderr == (
-        f"Recall items already exist: ./output/{VIDEO_ID}/recall.md "
-        "(pass --force to overwrite)\n"
-    )
-    assert replaced.exit_code == 0
+    assert regenerated.exit_code == 0
     assert (out / "recall.md").read_text() != "old recall"
+    assert replaced.exit_code == 0
 
 
 @pytest.mark.parametrize("req", ["RECALL-22"])
@@ -1039,3 +1035,24 @@ def test_notes_cache_hit_without_api_key_exits_zero(req, workdir, monkeypatch):
     assert result.exit_code == 0
     assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
     assert (out / "notes.md").read_text() == "# cached\n"
+
+
+@pytest.mark.parametrize("req", ["REL-20"])
+def test_recall_refresh_flag_regenerates_matching_items(
+    req, use_recall_service, workdir
+):
+    from conftest import card, quiz, recall_reply, seed_recall_pack
+    from fakes import FakeLlmClient
+
+    out = seed_recall_pack(workdir, recall_model="fixture-model")
+    (out / "recall.md").write_text("old recall")
+    use_recall_service(
+        FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+    )
+
+    result = runner.invoke(app, ["recall", WATCH_URL, "--refresh"])
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.exit_code == 0
+    assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
+    assert "New?" in (out / "recall.md").read_text()
