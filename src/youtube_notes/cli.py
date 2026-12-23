@@ -35,11 +35,22 @@ service_factory: Callable[[], IngestService] = _default_service
 def _default_llm():
     import os
 
+    from youtube_notes.config import load_app_config
     from youtube_notes.notes.llm import OpenAICompatibleClient
-    from youtube_notes.notes.settings import load_settings, with_dotenv
+    from youtube_notes.notes.settings import LlmSettings, MissingSetting, with_dotenv
 
+    config = load_app_config(Path.cwd(), os.environ)
+    if not config.model:
+        raise MissingSetting("Set YOUTUBE_NOTES_MODEL to the model name")
+    if not config.api_key:
+        raise MissingSetting(
+            "Set OPENAI_API_KEY (any value for local servers such as Ollama)"
+        )
     environ = with_dotenv(os.environ, Path.cwd() / ".env")
-    return OpenAICompatibleClient(load_settings(environ))
+    base_url = environ.get("OPENAI_BASE_URL", "").strip() or None
+    return OpenAICompatibleClient(
+        LlmSettings(model=config.model, api_key=config.api_key, base_url=base_url)
+    )
 
 
 def _default_notes_service() -> NotesService:
@@ -103,6 +114,12 @@ def ingest(
     refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Save a video's captions to ./output/<video_id>."""
+    if language is None:
+        import os
+
+        from youtube_notes.config import load_app_config
+
+        language = load_app_config(Path.cwd(), os.environ).language
     result = service_factory().run(url, language, force or refresh)
     for warning in result.warnings:
         typer.echo(warning, err=True)

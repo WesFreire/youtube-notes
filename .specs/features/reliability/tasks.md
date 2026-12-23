@@ -31,7 +31,7 @@
 - [x] **S8** Export cache hit, `--refresh`/`--force` rewrite, recall refresh drops the PDF - REL-22, REL-23, REL-24
   Where: `src/youtube_notes/export/service.py`, `src/youtube_notes/recall/service.py`, `src/youtube_notes/cli.py`, `tests/test_export.py`, `tests/test_recall.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
-- [ ] **S9** Read `youtube-notes.toml` keys; env wins for model; `--language` wins; API key stays in env/`.env` - REL-25, REL-26, REL-27, REL-28
+- [x] **S9** Read `youtube-notes.toml` keys; env wins for model; `--language` wins; API key stays in env/`.env` - REL-25, REL-26, REL-27, REL-28
   Where: `src/youtube_notes/config.py`, `src/youtube_notes/notes/settings.py`, `src/youtube_notes/cli.py`, `tests/test_config.py`, `tests/test_cli.py`
 - [ ] **S10** `output_dir`, invalid toml, and paths that follow the configured root - REL-29, REL-30, REL-40
   Where: `src/youtube_notes/config.py`, `src/youtube_notes/cli.py`, services that print `./output`, `tests/test_config.py`, `tests/test_cli.py`

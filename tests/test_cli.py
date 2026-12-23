@@ -1035,6 +1035,72 @@ def test_notes_cache_hit_without_api_key_exits_zero(req, workdir, monkeypatch):
     assert (out / "notes.md").read_text() == "# cached\n"
 
 
+@pytest.mark.parametrize("req", ["REL-26"])
+def test_notes_uses_toml_model_when_env_is_unset(req, workdir, monkeypatch):
+    from conftest import seed_ingest
+
+    seed_ingest(workdir)
+    (workdir / "youtube-notes.toml").write_text('model = "toml-model"\n')
+    monkeypatch.delenv("YOUTUBE_NOTES_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    built = _capture_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["models"] == ["toml-model", "toml-model"]
+    pack = json.loads((workdir / "output" / VIDEO_ID / "study_pack.json").read_text())
+    assert pack["model"] == "toml-model"
+
+
+@pytest.mark.parametrize("req", ["REL-27"])
+def test_ingest_uses_toml_language_unless_flag_is_set(req, use_service, workdir):
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.models import CaptionTrack
+
+    (workdir / "youtube-notes.toml").write_text('language = "pt"\n')
+    captions = FakeCaptionClient(
+        tracks=[
+            CaptionTrack(language="English", language_code="en", is_generated=False),
+            CaptionTrack(language="Portuguese", language_code="pt", is_generated=False),
+            CaptionTrack(language="German", language_code="de", is_generated=False),
+        ]
+    )
+    use_service(captions=captions)
+
+    toml_run = runner.invoke(app, ["ingest", WATCH_URL])
+    stored = json.loads(
+        (workdir / "output" / VIDEO_ID / "transcript.json").read_text()
+    )
+    flag_run = runner.invoke(app, ["ingest", WATCH_URL, "--language", "de"])
+    flagged = json.loads(
+        (workdir / "output" / VIDEO_ID / "transcript.json").read_text()
+    )
+
+    assert toml_run.exit_code == 0
+    assert stored["language_code"] == "pt"
+    assert flag_run.exit_code == 0
+    assert flagged["language_code"] == "de"
+
+
+@pytest.mark.parametrize("req", ["REL-28"])
+def test_notes_reads_api_key_from_env_when_toml_sets_model(
+    req, workdir, monkeypatch
+):
+    from conftest import seed_ingest
+
+    seed_ingest(workdir)
+    (workdir / "youtube-notes.toml").write_text('model = "toml-model"\n')
+    monkeypatch.delenv("YOUTUBE_NOTES_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "env-key")
+    built = _capture_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["api_key"] == "env-key"
+
+
 @pytest.mark.parametrize("req", ["REL-20"])
 def test_recall_refresh_flag_regenerates_matching_items(
     req, use_recall_service, workdir
