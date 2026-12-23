@@ -367,3 +367,90 @@ def test_exports_when_markdown_missing(req, missing, make_export_service, workdi
     assert (out / "study.pdf").is_file()
     for name in missing:
         assert not (out / name).exists()
+
+
+def fail_placing_pdf(monkeypatch):
+    from pathlib import Path
+
+    real_rename = Path.rename
+
+    def rename(self, target):
+        if Path(target).name == "study.pdf" and ".export-tmp-" in str(self):
+            raise OSError("disk full")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("req", ["PDF-14"])
+def test_failed_publish_leaves_no_new_pdf(req, force, make_export_service, workdir, monkeypatch):
+    out = seed_recall_pack(workdir)
+    names_before = sorted(p.name for p in out.iterdir())
+    fail_placing_pdf(monkeypatch)
+
+    result = make_export_service().run(WATCH_URL, force=force)
+
+    assert not result.ok
+    assert result.error_message == "PDF export failed"
+    assert sorted(p.name for p in out.iterdir()) == names_before
+
+
+@pytest.mark.parametrize("req", ["PDF-14"])
+def test_failed_forced_publish_keeps_previous_pdf(req, make_export_service, workdir, monkeypatch):
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    names_before = sorted(p.name for p in out.iterdir())
+    fail_placing_pdf(monkeypatch)
+
+    result = make_export_service().run(WATCH_URL, force=True)
+
+    assert not result.ok
+    assert (out / "study.pdf").read_bytes() == b"%PDF old"
+    assert sorted(p.name for p in out.iterdir()) == names_before
+
+
+@pytest.mark.parametrize("req", ["PDF-14"])
+def test_pack_changed_during_render_publishes_nothing(req, make_export_service, workdir, monkeypatch):
+    from youtube_notes.export import pdf, service
+
+    out = seed_recall_pack(workdir)
+
+    def render_then_change(pack):
+        data = pdf.render_pdf(pack)
+        (out / "study_pack.json").write_text((out / "study_pack.json").read_text() + " ")
+        return data
+
+    monkeypatch.setattr(service, "render_pdf", render_then_change)
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert result.error_message == "PDF export failed"
+    assert not (out / "study.pdf").exists()
+
+
+@pytest.mark.parametrize("req", ["PDF-17"])
+def test_existing_pdf_refused_without_force(req, make_export_service, workdir):
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"PDF already exists: ./output/{VIDEO_ID}/study.pdf (pass --force to overwrite)"
+    )
+    assert (out / "study.pdf").read_bytes() == b"%PDF old"
+
+
+@pytest.mark.parametrize("req", ["PDF-18"])
+def test_force_replaces_existing_pdf(req, make_export_service, workdir):
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+
+    result = make_export_service().run(WATCH_URL, force=True)
+
+    assert result.ok
+    assert (out / "study.pdf").read_bytes() != b"%PDF old"
+    assert "Intro to Graphs" in pdf_text(out / "study.pdf")
+    assert not [p for p in out.iterdir() if p.name.startswith(".export-")]

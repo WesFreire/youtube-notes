@@ -5,6 +5,7 @@ from pypdf import PdfReader
 
 from youtube_notes.export.pdf import render_pdf
 from youtube_notes.export.store import ExportStore
+from youtube_notes.ingest.store import OutputExists
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.models import StudyPack
 
@@ -56,6 +57,11 @@ class ExportService:
                 f"No recall items found for video {video_id}; "
                 f"run youtube-notes recall {url} first"
             )
+        except OutputExists:
+            message = (
+                f"PDF already exists: ./output/{video_id}/study.pdf "
+                "(pass --force to overwrite)"
+            )
         except Exception:
             message = EXPORT_FAILED
         return ExportResult(ok=False, error_message=message)
@@ -64,10 +70,12 @@ class ExportService:
         pack, pack_bytes = self._read(video_id)
         if not pack.flashcards or not pack.quizzes:
             raise NoRecallItems()
+        if self.store.pdf_exists(video_id) and not force:
+            raise OutputExists(self.store.pdf_path(video_id))
         pdf_bytes = render_pdf(pack)
         if not _readable(pdf_bytes, pack.title):
             return ExportResult(ok=False, error_message=EXPORT_FAILED)
-        self.store.publish(video_id, pdf_bytes, pack_bytes)
+        self.store.publish(video_id, pdf_bytes, force, pack_bytes)
         return ExportResult(ok=True, output_path=f"./output/{video_id}/study.pdf")
 
     def _read(self, video_id: str) -> tuple[StudyPack, bytes]:

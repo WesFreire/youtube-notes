@@ -836,3 +836,35 @@ def test_export_errors_exit_one_with_message(req, seed, url, message, use_export
     assert result.stdout == ""
     assert result.stderr == message + "\n"
     assert not list(workdir.rglob("*.pdf"))
+
+
+@pytest.mark.parametrize("req", ["PDF-17"])
+def test_export_existing_pdf_exits_one(req, use_export_service, workdir):
+    from conftest import seed_recall_pack
+
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    use_export_service()
+
+    result = runner.invoke(app, ["export", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"PDF already exists: ./output/{VIDEO_ID}/study.pdf (pass --force to overwrite)\n"
+    )
+    assert (out / "study.pdf").read_bytes() == b"%PDF old"
+
+
+@pytest.mark.parametrize("req", ["PDF-18"])
+def test_export_force_replaces_pdf(req, use_export_service, workdir):
+    from conftest import seed_recall_pack
+
+    out = seed_recall_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    use_export_service()
+
+    result = runner.invoke(app, ["export", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/study.pdf\n"
+    assert (out / "study.pdf").read_bytes() != b"%PDF old"
