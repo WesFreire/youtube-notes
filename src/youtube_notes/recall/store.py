@@ -6,6 +6,7 @@ from youtube_notes.ingest.store import OutputExists, TranscriptStore
 from youtube_notes.notes.models import StudyPack
 
 NAMES = ("study_pack.json", "recall.md")
+STUDY_PDF = "study.pdf"
 
 
 class PackChanged(Exception):
@@ -31,7 +32,7 @@ class RecallStore:
 
     def publish(
         self, pack: StudyPack, markdown: str, force: bool, pack_bytes: bytes
-    ) -> Path:
+    ) -> bool:
         target = self.output_root / pack.video_id
         with self.transcripts.lock(pack.video_id):
             current = target / "study_pack.json"
@@ -39,6 +40,7 @@ class RecallStore:
                 raise PackChanged(pack.video_id)
             if self.recall_exists(pack.video_id) and not force:
                 raise OutputExists(pack.video_id)
+            dropped_pdf = (target / STUDY_PDF).exists()
             tmp = target / f".recall-tmp-{os.getpid()}"
             backup = target / f".recall-bak-{os.getpid()}"
             placed: list[str] = []
@@ -48,7 +50,7 @@ class RecallStore:
                 (tmp / "study_pack.json").write_text(pack.model_dump_json(indent=2))
                 (tmp / "recall.md").write_text(markdown)
                 StudyPack.model_validate_json((tmp / "study_pack.json").read_text())
-                for name in NAMES:
+                for name in (*NAMES, STUDY_PDF):
                     if (target / name).exists():
                         backup.mkdir(exist_ok=True)
                         (target / name).rename(backup / name)
@@ -66,4 +68,4 @@ class RecallStore:
                 raise
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(backup, ignore_errors=True)
-        return target / "recall.md"
+        return dropped_pdf

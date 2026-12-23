@@ -18,7 +18,7 @@
 - [x] **S7** `notes --force` removes `study.pdf` and warns - PDF-19
   Where: `src/youtube_notes/notes/store.py`, `src/youtube_notes/notes/service.py`, `tests/test_notes.py`
   Gate also runs: the whole suite, since notes publish changes
-- [ ] **S8** `recall --force` removes `study.pdf` and warns - PDF-20
+- [x] **S8** `recall --force` removes `study.pdf` and warns - PDF-20
   Where: `src/youtube_notes/recall/store.py`, `src/youtube_notes/recall/service.py`, `src/youtube_notes/cli.py`, `tests/test_recall.py`, `tests/test_cli.py`
   Gate also runs: the whole suite, since recall publish and `RecallResult` change
 - [ ] **S9** `ingest --force` removes `study.pdf` with the old directory and keeps the current notes warning - PDF-21

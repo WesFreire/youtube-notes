@@ -712,3 +712,53 @@ def test_notes_force_failure_restores_recall(
     assert not result.ok
     assert (out / "study_pack.json").read_bytes() == pack_before
     assert (out / "recall.md").read_text() == "old recall"
+
+
+PDF_WARNING = (
+    f"Warning: removed PDF for {VIDEO_ID}; run youtube-notes export {WATCH_URL} to regenerate"
+)
+
+
+def _seed_recall_with_pdf(workdir):
+    out = seed_pack(workdir, flashcards=[card("Old?", 1.36)], quizzes=[quiz("Old", 1.36)])
+    (out / "recall.md").write_text("old recall")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    return out
+
+
+@pytest.mark.parametrize("req", ["PDF-20"])
+def test_recall_force_removes_pdf_and_warns(req, make_recall_service, workdir):
+    out = _seed_recall_with_pdf(workdir)
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert result.ok
+    assert not (out / "study.pdf").exists()
+    assert result.warnings == [PDF_WARNING]
+    assert not [p for p in out.iterdir() if p.name.startswith(".recall-")]
+
+
+@pytest.mark.parametrize("req", ["PDF-20"])
+def test_recall_force_without_pdf_has_no_warning(req, make_recall_service, workdir):
+    out = _seed_recall_with_pdf(workdir)
+    (out / "study.pdf").unlink()
+    llm = FakeLlmClient([recall_reply()])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert result.ok
+    assert result.warnings == []
+
+
+@pytest.mark.parametrize("req", ["PDF-20"])
+def test_recall_force_failure_restores_pdf(req, make_recall_service, workdir, monkeypatch):
+    out = _seed_recall_with_pdf(workdir)
+    _fail_placing_recall_md(monkeypatch)
+    llm = FakeLlmClient([recall_reply()])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert not result.ok
+    assert (out / "study.pdf").read_bytes() == b"%PDF old"
+    assert (out / "recall.md").read_text() == "old recall"

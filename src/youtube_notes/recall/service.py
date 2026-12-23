@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from youtube_notes.ingest.store import OutputExists
@@ -38,6 +38,7 @@ class RecallResult:
     ok: bool
     output_path: str | None = None
     error_message: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 class RecallService:
@@ -57,7 +58,7 @@ class RecallService:
         except InvalidVideoUrl:
             return RecallResult(ok=False, error_message="Invalid YouTube video URL")
         try:
-            return self._run(video_id, force)
+            return self._run(video_id, url, force)
         except NoStudyPack:
             message = (
                 f"No study notes found for video {video_id}; "
@@ -113,7 +114,7 @@ class RecallService:
                 raise InvalidStudyPack() from error
         return pack, pack_bytes
 
-    def _run(self, video_id: str, force: bool) -> RecallResult:
+    def _run(self, video_id: str, url: str, force: bool) -> RecallResult:
         pack, pack_bytes = self._read(video_id)
         if not force and self.store.recall_exists(video_id):
             raise OutputExists(video_id)
@@ -132,5 +133,12 @@ class RecallService:
         pack = pack.model_copy(
             update={"flashcards": merged.flashcards, "quizzes": merged.quizzes}
         )
-        self.store.publish(pack, render_recall(pack), force, pack_bytes)
-        return RecallResult(ok=True, output_path=f"./output/{video_id}/recall.md")
+        warnings = []
+        if self.store.publish(pack, render_recall(pack), force, pack_bytes):
+            warnings.append(
+                f"Warning: removed PDF for {video_id}; "
+                f"run youtube-notes export {url} to regenerate"
+            )
+        return RecallResult(
+            ok=True, output_path=f"./output/{video_id}/recall.md", warnings=warnings
+        )

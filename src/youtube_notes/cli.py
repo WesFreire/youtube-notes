@@ -113,6 +113,8 @@ def recall(
     if not result.ok:
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)
+    for warning in result.warnings:
+        typer.echo(warning, err=True)
     typer.echo(result.output_path)
 
 

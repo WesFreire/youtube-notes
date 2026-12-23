@@ -868,3 +868,24 @@ def test_export_force_replaces_pdf(req, use_export_service, workdir):
     assert result.exit_code == 0
     assert result.stdout == f"./output/{VIDEO_ID}/study.pdf\n"
     assert (out / "study.pdf").read_bytes() != b"%PDF old"
+
+
+@pytest.mark.parametrize("req", ["PDF-20"])
+def test_recall_force_prints_pdf_warning_and_exits_zero(req, use_recall_service, workdir):
+    from conftest import card, quiz, recall_reply, seed_pack
+    from fakes import FakeLlmClient
+
+    out = seed_pack(workdir, flashcards=[card()], quizzes=[quiz()])
+    (out / "recall.md").write_text("old recall")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    use_recall_service(FakeLlmClient([recall_reply()]))
+
+    result = runner.invoke(app, ["recall", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/recall.md\n"
+    assert result.stderr == (
+        f"Warning: removed PDF for {VIDEO_ID}; "
+        f"run youtube-notes export {WATCH_URL} to regenerate\n"
+    )
+    assert not (out / "study.pdf").exists()
