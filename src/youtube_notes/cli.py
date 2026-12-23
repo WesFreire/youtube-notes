@@ -14,13 +14,18 @@ from youtube_notes.recall.store import RecallStore
 
 
 def _default_service() -> IngestService:
+    import os
+
+    from youtube_notes.config import load_app_config
     from youtube_notes.ingest.captions import YoutubeCaptionClient
     from youtube_notes.ingest.metadata import YoutubeOEmbedClient
 
+    config = load_app_config(Path.cwd(), os.environ)
     return IngestService(
         captions=YoutubeCaptionClient(),
         metadata=YoutubeOEmbedClient(),
-        store=TranscriptStore(Path.cwd() / "output"),
+        store=TranscriptStore(config.output_root),
+        output_label=config.output_label,
     )
 
 

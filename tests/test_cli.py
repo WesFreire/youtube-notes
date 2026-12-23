@@ -81,6 +81,22 @@ def test_existing_output_without_force_refuses_and_keeps_files(
     assert captions.fetched == []
 
 
+@pytest.mark.parametrize("req", ["REL-02"])
+def test_ingest_cache_hit_cli_prints_directory_and_exits_zero(
+    req, use_service, workdir
+):
+    from conftest import seed_ingest
+
+    seed_ingest(workdir)
+    use_service()
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}\n"
+    assert result.stderr == ""
+
+
 @pytest.mark.parametrize(
     "url",
     [

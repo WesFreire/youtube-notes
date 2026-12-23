@@ -428,3 +428,55 @@ def test_ingest_force_removes_pdf_and_keeps_notes_warning(req, with_notes, use_s
         f"run youtube-notes notes {WATCH_URL} to regenerate\n"
     )
     assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]
+
+
+@pytest.mark.parametrize("req", ["REL-01"])
+def test_ingest_reuses_valid_saved_transcript(req, make_service, workdir):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient, FakeMetadataClient
+
+    seed_ingest(workdir)
+    before_transcript = (workdir / "output" / VIDEO_ID / "transcript.json").read_bytes()
+    before_metadata = (workdir / "output" / VIDEO_ID / "metadata.json").read_bytes()
+    captions = FakeCaptionClient()
+    metadata = FakeMetadataClient()
+
+    result = make_service(captions=captions, metadata=metadata).run(
+        WATCH_URL, None, False
+    )
+
+    assert result.ok is True
+    assert (workdir / "output" / VIDEO_ID / "transcript.json").read_bytes() == before_transcript
+    assert (workdir / "output" / VIDEO_ID / "metadata.json").read_bytes() == before_metadata
+
+
+@pytest.mark.parametrize("req", ["REL-02"])
+def test_ingest_cache_hit_prints_directory_and_succeeds(req, make_service, workdir):
+    from conftest import seed_ingest
+
+    seed_ingest(workdir)
+
+    result = make_service().run(WATCH_URL, None, False)
+
+    assert result.ok is True
+    assert result.output_dir == f"./output/{VIDEO_ID}"
+    assert result.error_message is None
+
+
+@pytest.mark.parametrize("req", ["REL-03"])
+def test_ingest_cache_hit_makes_no_youtube_call(req, make_service, workdir):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient, FakeMetadataClient
+
+    seed_ingest(workdir)
+    captions = FakeCaptionClient()
+    metadata = FakeMetadataClient()
+
+    result = make_service(captions=captions, metadata=metadata).run(
+        WATCH_URL, None, False
+    )
+
+    assert result.ok is True
+    assert captions.listed == []
+    assert captions.fetched == []
+    assert metadata.fetched == []

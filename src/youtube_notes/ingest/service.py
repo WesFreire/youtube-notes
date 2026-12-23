@@ -15,7 +15,12 @@ from youtube_notes.ingest.models import (
     TranscriptDocument,
     VideoMetadata,
 )
-from youtube_notes.ingest.store import OutputExists, TranscriptStore
+from youtube_notes.ingest.store import (
+    OutputExists,
+    TranscriptStore,
+    load_metadata,
+    load_transcript,
+)
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 
 INGEST_FAILED = "Ingest failed"
@@ -77,10 +82,30 @@ class IngestService:
         captions: CaptionClient,
         metadata: MetadataClient,
         store: TranscriptStore,
+        output_label: str = "./output",
     ) -> None:
         self.captions = captions
         self.metadata = metadata
         self.store = store
+        self.output_label = output_label
+
+    def _cached_transcript(
+        self, video_id: str, language: str | None
+    ) -> TranscriptDocument | None:
+        directory = self.store.path_for(video_id)
+        transcript_path = directory / "transcript.json"
+        metadata_path = directory / "metadata.json"
+        if not transcript_path.is_file() or not metadata_path.is_file():
+            return None
+        try:
+            with self.store.lock(video_id):
+                transcript = load_transcript(transcript_path)
+                load_metadata(metadata_path)
+        except (OSError, ValueError):
+            return None
+        if language is not None and language != transcript.language_code:
+            return None
+        return transcript
 
     def run(self, url: str, language: str | None, force: bool) -> IngestResult:
         try:
@@ -88,8 +113,13 @@ class IngestService:
         except InvalidVideoUrl:
             return _failure("Invalid YouTube video URL")
         exists_message = (
-            f"Output already exists: ./output/{video_id} (pass --force to overwrite)"
+            f"Output already exists: {self.output_label}/{video_id} "
+            "(pass --force to overwrite)"
         )
+        if not force and self._cached_transcript(video_id, language) is not None:
+            return IngestResult(
+                ok=True, output_dir=f"{self.output_label}/{video_id}"
+            )
         if self.store.exists(video_id) and not force:
             return _failure(exists_message)
 
@@ -129,5 +159,5 @@ class IngestService:
                 f"run youtube-notes notes {url} to regenerate"
             )
         return IngestResult(
-            ok=True, output_dir=f"./output/{video_id}", warnings=warnings
+            ok=True, output_dir=f"{self.output_label}/{video_id}", warnings=warnings
         )

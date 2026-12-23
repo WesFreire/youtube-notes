@@ -29,8 +29,10 @@ class FakeCaptionClient:
         self.fetched_video_id = fetched_video_id
         self.error = error
         self.fetched: list[tuple[str, str, bool]] = []
+        self.listed: list[str] = []
 
     def list_tracks(self, video_id: str) -> list[CaptionTrack]:
+        self.listed.append(video_id)
         if self.error:
             raise self.error
         return self.tracks
@@ -59,8 +61,10 @@ class FakeMetadataClient:
             title="Intro to Graphs", channel="CS Lectures"
         )
         self.fail = fail
+        self.fetched: list[str] = []
 
     def fetch(self, video_id: str) -> VideoMetadata | None:
+        self.fetched.append(video_id)
         return None if self.fail else self.metadata
 
 
