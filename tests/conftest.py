@@ -157,6 +157,7 @@ def make_recall_service(workdir):
 
     def build(llm, **limits) -> RecallService:
         root = workdir / "output"
+        limits.setdefault("model", "fixture-model")
         return RecallService(
             llm_factory=lambda: llm,
             store=RecallStore(root, TranscriptStore(root)),

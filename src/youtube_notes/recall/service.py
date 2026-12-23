@@ -47,10 +47,16 @@ class RecallService:
         llm_factory: Callable[[], LlmClient],
         store: RecallStore,
         batch_limit: int = RECALL_CHARS,
+        model: str | None = None,
+        api_key: str | None = None,
+        output_label: str = "./output",
     ) -> None:
         self.llm_factory = llm_factory
         self.store = store
         self.batch_limit = batch_limit
+        self.model = model
+        self.api_key = api_key
+        self.output_label = output_label
 
     def run(self, url: str, force: bool) -> RecallResult:
         try:
@@ -116,6 +122,15 @@ class RecallService:
 
     def _run(self, video_id: str, url: str, force: bool) -> RecallResult:
         pack, pack_bytes = self._read(video_id)
+        if not self.model:
+            raise MissingSetting("Set YOUTUBE_NOTES_MODEL to the model name")
+        if not force and self._cache_hit(pack):
+            recall_path = self.store.output_root / video_id / "recall.md"
+            if not recall_path.is_file():
+                self.store.write_markdown(video_id, render_recall(pack))
+            return RecallResult(
+                ok=True, output_path=f"{self.output_label}/{video_id}/recall.md"
+            )
         if not force and self.store.recall_exists(video_id):
             raise OutputExists(video_id)
         llm = self.llm_factory()
@@ -131,7 +146,11 @@ class RecallService:
         )
         check_batch(merged, pack.topics)
         pack = pack.model_copy(
-            update={"flashcards": merged.flashcards, "quizzes": merged.quizzes}
+            update={
+                "flashcards": merged.flashcards,
+                "quizzes": merged.quizzes,
+                "recall_model": self.model,
+            }
         )
         warnings = []
         if self.store.publish(pack, render_recall(pack), force, pack_bytes):
@@ -140,5 +159,15 @@ class RecallService:
                 f"run youtube-notes export {url} to regenerate"
             )
         return RecallResult(
-            ok=True, output_path=f"./output/{video_id}/recall.md", warnings=warnings
+            ok=True,
+            output_path=f"{self.output_label}/{video_id}/recall.md",
+            warnings=warnings,
+        )
+
+    def _cache_hit(self, pack: StudyPack) -> bool:
+        return bool(
+            pack.flashcards
+            and pack.quizzes
+            and pack.recall_model is not None
+            and pack.recall_model == self.model
         )

@@ -751,6 +751,77 @@ def test_recall_force_without_pdf_has_no_warning(req, make_recall_service, workd
     assert result.warnings == []
 
 
+def _seed_cached_recall(workdir, **fields):
+    from conftest import seed_recall_pack
+
+    fields.setdefault("recall_model", "fixture-model")
+    out = seed_recall_pack(workdir, **fields)
+    (out / "recall.md").write_text("# cached recall\n")
+    return out
+
+
+@pytest.mark.parametrize("req", ["REL-16"])
+def test_recall_reuses_items_when_recall_model_matches(
+    req, make_recall_service, workdir
+):
+    out = _seed_cached_recall(workdir)
+    before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert (out / "study_pack.json").read_bytes() == before
+    assert (out / "recall.md").read_text() == "# cached recall\n"
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["REL-17"])
+def test_recall_cache_hit_prints_recall_path_and_makes_no_request(
+    req, make_recall_service, workdir
+):
+    _seed_cached_recall(workdir)
+    llm = FakeLlmClient([])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert result.output_path == f"./output/{VIDEO_ID}/recall.md"
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["REL-21"])
+def test_recall_success_stores_recall_model_and_keeps_notes_model(
+    req, make_recall_service, workdir
+):
+    out = seed_pack(workdir, model="notes-model")
+    llm = FakeLlmClient([recall_reply()])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert pack["recall_model"] == "fixture-model"
+    assert pack["model"] == "notes-model"
+
+
+@pytest.mark.parametrize("req", ["REL-39"])
+def test_recall_cache_hit_rewrites_missing_markdown(
+    req, make_recall_service, workdir
+):
+    out = _seed_cached_recall(workdir)
+    recall_md = out / "recall.md"
+    recall_md.unlink()
+    llm = FakeLlmClient([])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert recall_md.is_file()
+    assert "What is a graph?" in recall_md.read_text()
+    assert llm.requests == []
+
+
 @pytest.mark.parametrize("req", ["PDF-20"])
 def test_recall_force_failure_restores_pdf(req, make_recall_service, workdir, monkeypatch):
     out = _seed_recall_with_pdf(workdir)

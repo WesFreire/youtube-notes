@@ -21,6 +21,11 @@ class RecallStore:
     def pack_path(self, video_id: str) -> Path:
         return self.output_root / video_id / "study_pack.json"
 
+    def write_markdown(self, video_id: str, markdown: str) -> None:
+        target = self.output_root / video_id
+        with self.transcripts.lock(video_id):
+            (target / "recall.md").write_text(markdown)
+
     def recall_exists(self, video_id: str) -> bool:
         if (self.output_root / video_id / "recall.md").exists():
             return True

@@ -22,7 +22,7 @@
   Gate also runs: the whole suite
 - [x] **S5** Notes language mismatch regenerates; model is resolved before a hit; a hit skips the API key - REL-48, REL-50, REL-51
   Where: `src/youtube_notes/notes/service.py`, `src/youtube_notes/cli.py`, `tests/test_notes.py`
-- [ ] **S6** Recall cache hit, missing `recall.md` rewrite, and store `recall_model` - REL-16, REL-17, REL-21, REL-39
+- [x] **S6** Recall cache hit, missing `recall.md` rewrite, and store `recall_model` - REL-16, REL-17, REL-21, REL-39
   Where: `src/youtube_notes/recall/service.py`, `src/youtube_notes/recall/store.py`, `tests/test_recall.py`, `tests/conftest.py`
   Gate also runs: the whole suite
 - [ ] **S7** Recall model miss, partial recall, `--refresh`/`--force`, invalid pack - REL-18, REL-19, REL-20, REL-49
