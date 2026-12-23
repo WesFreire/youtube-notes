@@ -11,7 +11,7 @@
 - [x] **S1** Read the saved study pack, get flashcards and quizzes from a fake model, write them onto the pack and `recall.md`, print the Markdown path - RECALL-01, RECALL-02, RECALL-03, RECALL-04
   Where: `src/youtube_notes/notes/models.py` (add `flashcards` and `quizzes`), `src/youtube_notes/recall/`, `src/youtube_notes/cli.py`, `tests/test_recall.py`, `tests/test_cli.py`, `tests/test_notes.py` (pack keys gain the two empty lists)
 - [x] **S2** Flashcard and quiz schema, starts from topic starts, and ascending order - RECALL-05, RECALL-06, RECALL-07, RECALL-11
-- [ ] **S3** Pack language, at least one card and one quiz per topic, and the full Markdown layout - RECALL-08, RECALL-09, RECALL-10
+- [x] **S3** Pack language, at least one card and one quiz per topic, and the full Markdown layout - RECALL-08, RECALL-09, RECALL-10
 - [ ] **S4** Retry an invalid reply once with the error, then fail with nothing written - RECALL-12, RECALL-13
 - [ ] **S5** Batch long packs, require every topic to contribute, and fail the run on a failed batch - RECALL-27, RECALL-28
 - [ ] **S6** Environment settings, missing model or key, and `.env` - RECALL-20, RECALL-21, RECALL-23, RECALL-26

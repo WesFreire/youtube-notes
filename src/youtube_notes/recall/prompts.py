@@ -44,3 +44,8 @@ def check_batch(batch: RecallBatch, topics: list[Topic]) -> None:
                 raise InvalidReply(
                     f"{kind} has start {item.start!r}, which is not a topic start"
                 )
+    for topic in topics:
+        if not any(c.start == topic.start for c in batch.flashcards):
+            raise InvalidReply(f"topic {topic.title!r} has no flashcard")
+        if not any(q.start == topic.start for q in batch.quizzes):
+            raise InvalidReply(f"topic {topic.title!r} has no quiz item")

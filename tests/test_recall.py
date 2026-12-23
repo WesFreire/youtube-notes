@@ -177,3 +177,106 @@ def test_flashcards_and_quizzes_listed_by_ascending_start(req, make_recall_servi
     pack = json.loads((out / "study_pack.json").read_text())
     assert [c["prompt"] for c in pack["flashcards"]] == ["Graph?", "Tree?", "Leaf?"]
     assert [q["stem"] for q in pack["quizzes"]] == ["Graph q", "Tree q"]
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+@pytest.mark.parametrize("req", ["RECALL-08"])
+def test_request_uses_pack_language(req, language, make_recall_service, workdir):
+    seed_pack(workdir, language_code=language)
+    llm = FakeLlmClient([recall_reply()])
+
+    make_recall_service(llm).run(WATCH_URL, force=False)
+
+    system = llm.requests[0][0]["content"]
+    assert f"Write every field in the language with code `{language}`." in system
+
+
+@pytest.mark.parametrize(
+    "reply_kwargs",
+    [
+        {"flashcards": [card("Graph?", 1.36)], "quizzes": [quiz("G", 1.36), quiz("T", 30.5)]},
+        {"flashcards": [card("Graph?", 1.36), card("Tree?", 30.5)], "quizzes": [quiz("G", 1.36)]},
+    ],
+)
+@pytest.mark.parametrize("req", ["RECALL-09"])
+def test_rejects_topic_without_a_card_or_quiz(req, reply_kwargs, make_recall_service, workdir):
+    _rejects(
+        make_recall_service,
+        workdir,
+        reply_kwargs,
+        topics=[topic("Graphs", 1.36), topic("Trees", 30.5)],
+    )
+
+
+@pytest.mark.parametrize("req", ["RECALL-09"])
+def test_every_topic_has_a_card_and_a_quiz(req, make_recall_service, workdir):
+    out = seed_pack(workdir, topics=[topic("Graphs", 1.36), topic("Trees", 30.5)])
+    llm = FakeLlmClient([
+        recall_reply(
+            flashcards=[card("Graph?", 1.36), card("Tree?", 30.5)],
+            quizzes=[quiz("G", 1.36), quiz("T", 30.5)],
+        )
+    ])
+
+    assert make_recall_service(llm).run(WATCH_URL, force=False).ok
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    for start in (1.36, 30.5):
+        assert any(c["start"] == start for c in pack["flashcards"])
+        assert any(q["start"] == start for q in pack["quizzes"])
+
+
+@pytest.mark.parametrize("req", ["RECALL-10"])
+def test_recall_md_layout_questions_then_answers(req, make_recall_service, workdir):
+    out = seed_pack(workdir, topics=[topic("Graphs", 1.36), topic("Late", 3725.9)])
+    llm = FakeLlmClient([
+        recall_reply(
+            flashcards=[card("What is a graph?", 1.36, "Nodes and edges."),
+                        card("Arrays [part 1] a\\b?", 3725.9, "Lists.")],
+            quizzes=[quiz("A graph has?", 1.36, correct_index=0),
+                     quiz("Late topic?", 3725.9,
+                          choices=["One", "Two", "Three"], correct_index=2,
+                          explanation="It is three.")],
+        )
+    ])
+
+    assert make_recall_service(llm).run(WATCH_URL, force=False).ok
+
+    link1 = f"[0:01](https://youtu.be/{VIDEO_ID}?t=1)"
+    link2 = f"[1:02:05](https://youtu.be/{VIDEO_ID}?t=3725)"
+    assert (out / "recall.md").read_text() == (
+        "# Intro to Graphs\n\n"
+        f"[{WATCH_URL}]({WATCH_URL})\n\n"
+        "## Flashcards\n\n"
+        f"1. What is a graph? {link1}\n"
+        f"2. Arrays \\[part 1\\] a\\\\b? {link2}\n\n"
+        "## Quiz\n\n"
+        f"1. A graph has? {link1}\n\n"
+        "- A. Nodes and edges\n- B. Only nodes\n- C. Only weights\n\n"
+        f"2. Late topic? {link2}\n\n"
+        "- A. One\n- B. Two\n- C. Three\n\n"
+        "## Answers\n\n"
+        "### Flashcards\n\n"
+        "1. Nodes and edges.\n2. Lists.\n\n"
+        "### Quiz\n\n"
+        "1. A. Nodes and edges — Graphs link nodes with edges.\n"
+        "2. C. Three — It is three.\n"
+    )
+
+
+@pytest.mark.parametrize("req", ["RECALL-10"])
+def test_question_sections_hold_no_answers(req, make_recall_service, workdir):
+    out = seed_pack(workdir)
+    llm = FakeLlmClient([
+        recall_reply(
+            flashcards=[card("What is a graph?", 1.36, "SECRET-ANSWER")],
+            quizzes=[quiz("A graph has?", 1.36, explanation="SECRET-WHY")],
+        )
+    ])
+
+    make_recall_service(llm).run(WATCH_URL, force=False)
+
+    questions, answers = (out / "recall.md").read_text().split("## Answers")
+    assert "SECRET-ANSWER" not in questions
+    assert "SECRET-WHY" not in questions
+    assert "SECRET-ANSWER" in answers and "SECRET-WHY" in answers

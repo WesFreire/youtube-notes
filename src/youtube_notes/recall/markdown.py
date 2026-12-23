@@ -6,6 +6,10 @@ def _line(text: str) -> str:
     return " ".join(text.split())
 
 
+def _question(text: str) -> str:
+    return _line(text).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
 def _link(pack: StudyPack, start: float) -> str:
     return f"[{format_time(start)}](https://youtu.be/{pack.video_id}?t={int(start)})"
 
@@ -16,7 +20,7 @@ def render_recall(pack: StudyPack) -> str:
         f"[{pack.source_url}]({pack.source_url})",
         "## Flashcards",
         "\n".join(
-            f"{i}. {_line(c.prompt)} {_link(pack, c.start)}"
+            f"{i}. {_question(c.prompt)} {_link(pack, c.start)}"
             for i, c in enumerate(pack.flashcards, 1)
         ),
         "## Quiz",
@@ -25,7 +29,7 @@ def render_recall(pack: StudyPack) -> str:
         choices = "\n".join(
             f"- {chr(ord('A') + n)}. {_line(c)}" for n, c in enumerate(q.choices)
         )
-        blocks.append(f"{i}. {_line(q.stem)} {_link(pack, q.start)}\n\n{choices}")
+        blocks.append(f"{i}. {_question(q.stem)} {_link(pack, q.start)}\n\n{choices}")
     blocks.append("## Answers")
     blocks.append(
         "### Flashcards\n\n"
