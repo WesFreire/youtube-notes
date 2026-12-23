@@ -93,6 +93,7 @@ def make_notes_service(workdir):
         config = load_app_config(workdir, os.environ)
         root = config.output_root
         limits.setdefault("model", "fixture-model")
+        limits.setdefault("api_key", "fixture-key")
         limits.setdefault("output_label", config.output_label)
         return NotesService(
             llm_factory=lambda: llm,
@@ -175,6 +176,7 @@ def make_recall_service(workdir):
         config = load_app_config(workdir, os.environ)
         root = config.output_root
         limits.setdefault("model", "fixture-model")
+        limits.setdefault("api_key", "fixture-key")
         limits.setdefault("output_label", config.output_label)
         return RecallService(
             llm_factory=lambda: llm,

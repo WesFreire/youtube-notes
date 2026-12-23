@@ -197,6 +197,10 @@ class NotesService:
                     output_path=f"{self.output_label}/{video_id}/notes.md",
                 )
             replace = True
+        if not self.api_key:
+            raise MissingSetting(
+                "Set OPENAI_API_KEY (any value for local servers such as Ollama)"
+            )
         language = transcript.language_code
 
         llm = self.llm_factory()

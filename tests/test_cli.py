@@ -1214,3 +1214,45 @@ def test_generated_caption_warning_prints_on_cli_cache_hit(
     assert result.stderr == (
         f"Warning: captions for {VIDEO_ID} are auto-generated\n"
     )
+
+
+@pytest.mark.parametrize("req", ["REL-45"])
+def test_notes_and_recall_miss_without_api_key_exit_one(
+    req, workdir, monkeypatch
+):
+    from conftest import seed_ingest, seed_pack
+
+    seed_ingest(workdir)
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "llama3")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    _forbid_openai(monkeypatch)
+
+    notes = runner.invoke(app, ["notes", WATCH_URL])
+    seed_pack(workdir)
+    recall = runner.invoke(app, ["recall", WATCH_URL])
+
+    message = "Set OPENAI_API_KEY (any value for local servers such as Ollama)\n"
+    assert notes.exit_code == 1
+    assert notes.stderr == message
+    assert recall.exit_code == 1
+    assert recall.stderr == message
+
+
+@pytest.mark.parametrize("req", ["REL-46"])
+def test_blocked_ingest_still_exits_one(req, use_service, workdir):
+    from youtube_notes.ingest.captions import RequestBlocked
+
+    result = _run_failing(use_service, workdir, error=RequestBlocked())
+
+    assert result.stderr == "YouTube blocked the transcript request from this network\n"
+
+
+@pytest.mark.parametrize("req", ["REL-47"])
+def test_age_restricted_ingest_still_exits_one(req, use_service, workdir):
+    from youtube_notes.ingest.captions import AgeRestricted
+
+    result = _run_failing(use_service, workdir, error=AgeRestricted())
+
+    assert result.stderr == (
+        f"Video {VIDEO_ID} is age-restricted and transcripts cannot be fetched\n"
+    )

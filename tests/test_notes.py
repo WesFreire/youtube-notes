@@ -979,6 +979,23 @@ def test_notes_sends_no_extra_validation_retry(req, make_notes_service, workdir)
     assert len(llm.requests) == 2
 
 
+@pytest.mark.parametrize("req", ["REL-45"])
+def test_notes_miss_without_api_key_makes_no_request(
+    req, make_notes_service, workdir
+):
+    seed_ingest(workdir)
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm, api_key=None).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        "Set OPENAI_API_KEY (any value for local servers such as Ollama)"
+    )
+    assert llm.requests == []
+    assert not (workdir / "output" / VIDEO_ID / "study_pack.json").exists()
+
+
 @pytest.mark.parametrize("model", [None, "other-model"])
 @pytest.mark.parametrize("req", ["REL-11"])
 def test_notes_regenerates_when_model_is_missing_or_different(

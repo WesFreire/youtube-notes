@@ -948,3 +948,20 @@ def test_recall_sends_no_extra_validation_retry(req, make_recall_service, workdi
 
     assert not result.ok
     assert len(llm.requests) == 2
+
+
+@pytest.mark.parametrize("req", ["REL-45"])
+def test_recall_miss_without_api_key_makes_no_request(
+    req, make_recall_service, workdir
+):
+    out = seed_pack(workdir)
+    llm = FakeLlmClient([])
+
+    result = make_recall_service(llm, api_key=None).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        "Set OPENAI_API_KEY (any value for local servers such as Ollama)"
+    )
+    assert llm.requests == []
+    assert not (out / "recall.md").exists()

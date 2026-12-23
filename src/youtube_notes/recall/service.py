@@ -132,6 +132,10 @@ class RecallService:
                 ok=True, output_path=f"{self.output_label}/{video_id}/recall.md"
             )
         replace = force or self.store.recall_exists(video_id)
+        if not self.api_key:
+            raise MissingSetting(
+                "Set OPENAI_API_KEY (any value for local servers such as Ollama)"
+            )
         llm = self.llm_factory()
         flashcards: list[Flashcard] = []
         quizzes: list[QuizItem] = []
