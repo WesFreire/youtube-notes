@@ -28,5 +28,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** Verifier at `821f8fa`
+**Dispatched:** Verifier at `821f8fa` - returned (FAIL, 1 finding, closed in 142b126)
 **Walked:** none
