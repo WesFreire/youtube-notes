@@ -22,7 +22,7 @@
 - [x] **S10** `notes --force` drops recall items, removes `recall.md`, and warns - RECALL-22
   Where: `src/youtube_notes/notes/store.py`, `src/youtube_notes/notes/service.py`, `src/youtube_notes/cli.py`, `tests/test_notes.py`
   Gate also runs: the whole suite, since notes publish and `NotesResult` change
-- [ ] **S11** `ingest --force` removes recall files with the old directory and keeps the current notes warning - RECALL-29
+- [x] **S11** `ingest --force` removes recall files with the old directory and keeps the current notes warning - RECALL-29
   Where: `tests/test_ingest.py`
   Gate also runs: the whole suite
 

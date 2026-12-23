@@ -766,3 +766,27 @@ def test_notes_force_prints_recall_warning(req, use_notes_service, workdir):
         f"run youtube-notes recall {WATCH_URL} to regenerate\n"
     )
     assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
+
+
+@pytest.mark.parametrize("with_pack", [True, False])
+@pytest.mark.parametrize("req", ["RECALL-29"])
+def test_ingest_force_removes_recall_and_keeps_notes_warning(
+    req, with_pack, use_service, workdir
+):
+    from conftest import card, quiz
+
+    use_service()
+    out = _seed_existing(workdir)
+    if with_pack:
+        pack = {"flashcards": [card()], "quizzes": [quiz()]}
+        (out / "study_pack.json").write_text(json.dumps(pack))
+    (out / "recall.md").write_text("old recall")
+
+    result = runner.invoke(app, ["ingest", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        f"Warning: removed study notes for {VIDEO_ID}; "
+        f"run youtube-notes notes {WATCH_URL} to regenerate\n"
+    )
+    assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]
