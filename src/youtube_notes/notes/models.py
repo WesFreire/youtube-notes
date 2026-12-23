@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -42,10 +42,20 @@ class Flashcard(BaseModel):
 
 class QuizItem(BaseModel):
     stem: NonBlank
-    choices: list[NonBlank]
+    choices: list[NonBlank] = Field(min_length=3)
     correct_index: int
     explanation: NonBlank
     start: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _check_choices(self) -> "QuizItem":
+        if len(set(self.choices)) != len(self.choices):
+            raise ValueError("choices must be unique")
+        if not 0 <= self.correct_index < len(self.choices):
+            raise ValueError(
+                f"correct_index must be from 0 to {len(self.choices) - 1}"
+            )
+        return self
 
 
 class RecallBatch(BaseModel):

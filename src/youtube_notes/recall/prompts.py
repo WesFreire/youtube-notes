@@ -1,6 +1,7 @@
 import json
 
-from youtube_notes.notes.models import Topic
+from youtube_notes.notes.models import RecallBatch, Topic
+from youtube_notes.notes.prompts import InvalidReply
 
 _RECALL_SHAPE = (
     '{"flashcards": [{"prompt": str, "answer": str, "start": number}], '
@@ -33,3 +34,13 @@ def recall_messages(topics: list[Topic], language_code: str) -> list[dict[str, s
             ),
         },
     ]
+
+
+def check_batch(batch: RecallBatch, topics: list[Topic]) -> None:
+    starts = {t.start for t in topics}
+    for kind, items in (("flashcard", batch.flashcards), ("quiz item", batch.quizzes)):
+        for item in items:
+            if item.start not in starts:
+                raise InvalidReply(
+                    f"{kind} has start {item.start!r}, which is not a topic start"
+                )

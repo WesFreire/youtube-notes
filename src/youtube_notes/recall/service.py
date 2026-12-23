@@ -6,7 +6,7 @@ from youtube_notes.notes.llm import LlmClient
 from youtube_notes.notes.models import RecallBatch, StudyPack
 from youtube_notes.notes.prompts import parse_reply
 from youtube_notes.recall.markdown import render_recall
-from youtube_notes.recall.prompts import recall_messages
+from youtube_notes.recall.prompts import check_batch, recall_messages
 from youtube_notes.recall.store import RecallStore
 
 RECALL_FAILED = "Recall generation failed"
@@ -43,8 +43,12 @@ class RecallService:
         batch = parse_reply(
             llm.complete(recall_messages(pack.topics, pack.language_code)), RecallBatch
         )
+        check_batch(batch, pack.topics)
         pack = pack.model_copy(
-            update={"flashcards": batch.flashcards, "quizzes": batch.quizzes}
+            update={
+                "flashcards": sorted(batch.flashcards, key=lambda c: c.start),
+                "quizzes": sorted(batch.quizzes, key=lambda q: q.start),
+            }
         )
         self.store.publish(pack, render_recall(pack), force, pack_bytes)
         return RecallResult(ok=True, output_path=f"./output/{video_id}/recall.md")
