@@ -54,5 +54,5 @@ Proof: walk `output/WRlfwBof66s` after the last slice, or another lecture the us
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
-**Walked:** none
+**Dispatched:** Verifier at 1273428dea3d7e8e3ec5b80718c1e502691d97c6 returned
+**Walked:** C1 walked `output/WRlfwBof66s`: `notes.md` has the lecture title, a Portuguese summary, five takeaways, and six timestamped topic sections with definitions, key concepts, and examples a student can study from.
