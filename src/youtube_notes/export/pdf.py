@@ -6,6 +6,11 @@ from youtube_notes.notes.markdown import format_time
 from youtube_notes.notes.models import StudyPack
 
 FONT = "dejavu"
+FALLBACKS = (
+    ("noto-sc", "NotoSansSC.ttf"),
+    ("noto-kr", "NotoSansKR.ttf"),
+    ("noto-emoji", "NotoEmoji.ttf"),
+)
 
 
 class _Doc:
@@ -18,6 +23,10 @@ class _Doc:
             self.pdf.add_font(FONT, "", str(regular))
         with as_file(fonts / "DejaVuSans-Bold.ttf") as bold:
             self.pdf.add_font(FONT, "B", str(bold))
+        for name, file in FALLBACKS:
+            with as_file(fonts / file) as path:
+                self.pdf.add_font(name, "", str(path))
+        self.pdf.set_fallback_fonts([name for name, _ in FALLBACKS], exact_match=False)
         self.pdf.add_page()
 
     def text(self, text: str, size: float = 11, bold: bool = False, link: str = "") -> None:

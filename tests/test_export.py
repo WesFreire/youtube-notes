@@ -454,3 +454,42 @@ def test_force_replaces_existing_pdf(req, make_export_service, workdir):
     assert (out / "study.pdf").read_bytes() != b"%PDF old"
     assert "Intro to Graphs" in pdf_text(out / "study.pdf")
     assert not [p for p in out.iterdir() if p.name.startswith(".export-")]
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["量子力学 入門 講義", "ひらがな と カタカナ", "한국어 강의", "Intro to AI 🤖 lecture"],
+)
+@pytest.mark.parametrize("req", ["PDF-22"])
+def test_valid_pack_in_any_script_exports(req, title, make_export_service, workdir):
+    out = seed_recall_pack(workdir, title=title)
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert result.ok, result.error_message
+    assert flat(title) in flat(pdf_text(out / "study.pdf"))
+
+
+@pytest.mark.parametrize("req", ["PDF-06"])
+def test_cjk_and_emoji_fields_appear_as_stored(req, make_export_service, workdir):
+    values = {
+        "summary": "关于图的讲座 📚",
+        "takeaways": ["グラフはつながりを表す", "그래프는 연결이다"],
+    }
+    topics = [topic("图论 ✨", 1.36, explanation="节点和边。", key_concepts=["隣接"], examples=["지하철 노선도"])]
+    out = seed_recall_pack(
+        workdir,
+        topics=topics,
+        flashcards=[card("什么是图？", 1.36, "节点和边 ✅")],
+        quizzes=[quiz("グラフとは？", 1.36, choices=["点と線", "画像", "音"], explanation="正解です 🎉")],
+        **values,
+    )
+
+    make_export_service().run(WATCH_URL, force=False)
+
+    text = flat(pdf_text(out / "study.pdf"))
+    for value in [
+        values["summary"], *values["takeaways"], "图论 ✨", "节点和边。", "隣接", "지하철 노선도",
+        "什么是图？", "节点和边 ✅", "グラフとは？", "点と線", "画像", "音", "正解です 🎉",
+    ]:
+        assert flat(value) in text, value
