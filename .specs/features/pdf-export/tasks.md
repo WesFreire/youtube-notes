@@ -28,5 +28,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier at `821f8fa`
 **Walked:** none
