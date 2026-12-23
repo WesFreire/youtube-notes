@@ -530,3 +530,151 @@ def test_recall_invalid_items_exit_one_with_message(req, use_recall_service, wor
         f"The model returned invalid recall items for video {VIDEO_ID}\n"
     )
     assert not (out / "recall.md").exists()
+
+
+def _capture_recall_openai(monkeypatch):
+    import openai
+    from types import SimpleNamespace
+
+    from conftest import recall_reply
+
+    built = {}
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            built.update(kwargs)
+            self.chat = SimpleNamespace(completions=self)
+
+        def create(self, **kwargs):
+            built.setdefault("models", []).append(kwargs["model"])
+            message = SimpleNamespace(content=recall_reply().content)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=message, finish_reason="stop")]
+            )
+
+    monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
+    return built
+
+
+@pytest.mark.parametrize("req", ["RECALL-20"])
+def test_recall_sends_model_key_and_base_url_from_environment(req, workdir, monkeypatch):
+    from conftest import seed_pack
+
+    seed_pack(workdir)
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "llama3")
+    monkeypatch.setenv("OPENAI_API_KEY", "ollama")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:11434/v1/")
+    built = _capture_recall_openai(monkeypatch)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["api_key"] == "ollama"
+    assert built["base_url"] == "http://localhost:11434/v1/"
+    assert built["models"] == ["llama3"]
+
+
+@pytest.mark.parametrize("req", ["RECALL-20"])
+def test_recall_uses_openai_default_without_base_url(req, workdir, monkeypatch):
+    from conftest import seed_pack
+
+    seed_pack(workdir)
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "gpt-x")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    built = _capture_recall_openai(monkeypatch)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert "base_url" not in built
+    assert built["api_key"] == "sk-test"
+
+
+@pytest.mark.parametrize("value", [None, ""])
+@pytest.mark.parametrize("req", ["RECALL-21"])
+def test_recall_without_model_setting_exits_one_without_request(
+    req, value, workdir, monkeypatch
+):
+    from conftest import seed_pack
+
+    out = seed_pack(workdir)
+    before = (out / "study_pack.json").read_bytes()
+    if value is None:
+        monkeypatch.delenv("YOUTUBE_NOTES_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("YOUTUBE_NOTES_MODEL", value)
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    _forbid_openai(monkeypatch)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Set YOUTUBE_NOTES_MODEL to the model name\n"
+    assert (out / "study_pack.json").read_bytes() == before
+    assert not (out / "recall.md").exists()
+
+
+@pytest.mark.parametrize("value", [None, ""])
+@pytest.mark.parametrize("req", ["RECALL-23"])
+def test_recall_without_api_key_exits_one_without_request(
+    req, value, workdir, monkeypatch
+):
+    from conftest import seed_pack
+
+    out = seed_pack(workdir)
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "llama3")
+    if value is None:
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("OPENAI_API_KEY", value)
+    _forbid_openai(monkeypatch)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "Set OPENAI_API_KEY (any value for local servers such as Ollama)\n"
+    )
+    assert not (out / "recall.md").exists()
+
+
+@pytest.mark.parametrize("req", ["RECALL-26"])
+def test_recall_reads_model_settings_from_dotenv(req, workdir, monkeypatch):
+    from conftest import seed_pack
+
+    seed_pack(workdir)
+    (workdir / ".env").write_text(
+        "YOUTUBE_NOTES_MODEL=file-model\nOPENAI_API_KEY=file-key\n"
+        "OPENAI_BASE_URL=http://localhost:11434/v1/\n"
+    )
+    for name in ("YOUTUBE_NOTES_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    built = _capture_recall_openai(monkeypatch)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["api_key"] == "file-key"
+    assert built["base_url"] == "http://localhost:11434/v1/"
+    assert built["models"] == ["file-model"]
+
+
+@pytest.mark.parametrize("req", ["RECALL-26"])
+def test_recall_shell_variable_wins_over_dotenv(req, workdir, monkeypatch):
+    from conftest import seed_pack
+
+    seed_pack(workdir)
+    (workdir / ".env").write_text(
+        "YOUTUBE_NOTES_MODEL=file-model\nOPENAI_API_KEY=file-key\n"
+    )
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "shell-model")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    built = _capture_recall_openai(monkeypatch)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert built["api_key"] == "file-key"
+    assert built["models"] == ["shell-model"]

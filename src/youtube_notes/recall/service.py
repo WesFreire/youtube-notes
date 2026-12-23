@@ -11,6 +11,7 @@ from youtube_notes.notes.models import (
     Topic,
 )
 from youtube_notes.notes.prompts import InvalidReply, parse_reply, retry_messages
+from youtube_notes.notes.settings import MissingSetting
 from youtube_notes.recall.batches import RECALL_CHARS, batch_topics
 from youtube_notes.recall.markdown import render_recall
 from youtube_notes.recall.prompts import check_batch, recall_messages
@@ -51,6 +52,8 @@ class RecallService:
         except InvalidRecallItems:
             message = f"The model returned invalid recall items for video {video_id}"
             return RecallResult(ok=False, error_message=message)
+        except MissingSetting as error:
+            return RecallResult(ok=False, error_message=str(error))
         except Exception:
             return RecallResult(ok=False, error_message=RECALL_FAILED)
 
