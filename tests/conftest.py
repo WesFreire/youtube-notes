@@ -175,6 +175,44 @@ def use_recall_service(monkeypatch, make_recall_service):
     return install
 
 
+def seed_recall_pack(workdir, topics=None, flashcards=None, quizzes=None, **fields):
+    return seed_pack(
+        workdir,
+        topics=topics,
+        flashcards=[card()] if flashcards is None else flashcards,
+        quizzes=[quiz()] if quizzes is None else quizzes,
+        **fields,
+    )
+
+
+def pdf_text(path) -> str:
+    from pypdf import PdfReader
+
+    return "\n".join(page.extract_text() for page in PdfReader(path).pages)
+
+
+@pytest.fixture
+def make_export_service(workdir):
+    from youtube_notes.export.service import ExportService
+    from youtube_notes.export.store import ExportStore
+
+    def build() -> ExportService:
+        root = workdir / "output"
+        return ExportService(store=ExportStore(root, TranscriptStore(root)))
+
+    return build
+
+
+@pytest.fixture
+def use_export_service(monkeypatch, make_export_service):
+    def install():
+        service = make_export_service()
+        monkeypatch.setattr(cli, "export_service_factory", lambda: service)
+        return service
+
+    return install
+
+
 @pytest.fixture
 def use_service(monkeypatch, make_service):
     def install(**kwargs) -> IngestService:

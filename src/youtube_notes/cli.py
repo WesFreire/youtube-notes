@@ -3,6 +3,8 @@ from typing import Annotated, Callable
 
 import typer
 
+from youtube_notes.export.service import ExportService
+from youtube_notes.export.store import ExportStore
 from youtube_notes.ingest.service import IngestService
 from youtube_notes.ingest.store import TranscriptStore
 from youtube_notes.notes.service import NotesService
@@ -54,6 +56,14 @@ def _default_recall_service() -> RecallService:
 
 recall_service_factory: Callable[[], RecallService] = _default_recall_service
 
+
+def _default_export_service() -> ExportService:
+    root = Path.cwd() / "output"
+    return ExportService(store=ExportStore(root, TranscriptStore(root)))
+
+
+export_service_factory: Callable[[], ExportService] = _default_export_service
+
 app = typer.Typer(no_args_is_help=True)
 
 
@@ -100,6 +110,19 @@ def recall(
 ) -> None:
     """Write flashcards and quizzes for saved study notes to ./output/<video_id>."""
     result = recall_service_factory().run(url, force)
+    if not result.ok:
+        typer.echo(result.error_message, err=True)
+        raise typer.Exit(1)
+    typer.echo(result.output_path)
+
+
+@app.command()
+def export(
+    url: str,
+    force: Annotated[bool, typer.Option("--force")] = False,
+) -> None:
+    """Write a printable PDF of saved study notes to ./output/<video_id>."""
+    result = export_service_factory().run(url, force)
     if not result.ok:
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)

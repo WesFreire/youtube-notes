@@ -790,3 +790,18 @@ def test_ingest_force_removes_recall_and_keeps_notes_warning(
         f"run youtube-notes notes {WATCH_URL} to regenerate\n"
     )
     assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]
+
+
+@pytest.mark.parametrize("req", ["PDF-03"])
+def test_export_prints_pdf_path_and_exits_zero(req, use_export_service, workdir):
+    from conftest import seed_recall_pack
+
+    out = seed_recall_pack(workdir)
+    use_export_service()
+
+    result = runner.invoke(app, ["export", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/study.pdf\n"
+    assert result.stderr == ""
+    assert (out / "study.pdf").is_file()
