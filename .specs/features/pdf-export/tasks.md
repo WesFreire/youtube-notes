@@ -13,7 +13,7 @@
 - [x] **S2** A4 page, readable PDF, and pack text as stored - PDF-04, PDF-05, PDF-06
 - [x] **S3** Section order, timestamp links, and answers after the questions - PDF-07, PDF-08
 - [x] **S4** Missing or invalid study notes, missing recall items, and bad URLs - PDF-09, PDF-10, PDF-13, PDF-15
-- [ ] **S5** Leave the pack and Markdown untouched, and export when Markdown files are missing - PDF-11, PDF-16, PDF-22
+- [x] **S5** Leave the pack and Markdown untouched, and export when Markdown files are missing - PDF-11, PDF-16, PDF-22
 - [ ] **S6** Refuse an existing PDF unless `--force`, replace with `--force`, and publish the PDF or leave the previous file - PDF-14, PDF-17, PDF-18
 - [ ] **S7** `notes --force` removes `study.pdf` and warns - PDF-19
   Where: `src/youtube_notes/notes/store.py`, `src/youtube_notes/notes/service.py`, `tests/test_notes.py`

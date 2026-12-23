@@ -304,3 +304,66 @@ def test_pack_without_recall_keys_fails_with_recall_hint(req, make_export_servic
 
     assert result.error_message.startswith(f"No recall items found for video {VIDEO_ID}")
     assert_no_pdf(workdir)
+
+
+SOURCES = ["study_pack.json", "transcript.json", "metadata.json", "notes.md", "recall.md"]
+
+
+def seed_sources(workdir, **lists):
+    out = seed_recall_pack(workdir, **lists)
+    (out / "recall.md").write_text("# Recall\n")
+    return out, {name: (out / name).read_bytes() for name in SOURCES}
+
+
+@pytest.mark.parametrize(
+    "case", ["success", "force", "exists", "no_recall", "render_fails", "publish_fails"]
+)
+@pytest.mark.parametrize("req", ["PDF-11"])
+def test_sources_unchanged_on_every_run(req, case, make_export_service, workdir, monkeypatch):
+    from pathlib import Path
+
+    from youtube_notes.export import service
+
+    out, before = seed_sources(workdir, **({"quizzes": []} if case == "no_recall" else {}))
+    if case in ("force", "exists"):
+        (out / "study.pdf").write_bytes(b"%PDF old")
+    if case == "render_fails":
+        monkeypatch.setattr(service, "render_pdf", lambda pack: 1 / 0)
+    if case == "publish_fails":
+        monkeypatch.setattr(Path, "rename", lambda self, target: 1 / 0)
+
+    make_export_service().run(WATCH_URL, force=case == "force")
+
+    assert {name: (out / name).read_bytes() for name in SOURCES} == before
+
+
+@pytest.mark.parametrize("req", ["PDF-16"])
+def test_markdown_left_in_place_and_not_rewritten(req, make_export_service, workdir):
+    import os
+
+    out, before = seed_sources(workdir)
+    for name in ("notes.md", "recall.md"):
+        os.utime(out / name, (1_000_000, 1_000_000))
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert result.ok
+    for name in ("notes.md", "recall.md"):
+        assert (out / name).read_bytes() == before[name]
+        assert (out / name).stat().st_mtime == 1_000_000
+    assert sorted(p.name for p in out.iterdir() if p.suffix == ".md") == ["notes.md", "recall.md"]
+
+
+@pytest.mark.parametrize("missing", [["notes.md"], ["recall.md"], ["notes.md", "recall.md"]])
+@pytest.mark.parametrize("req", ["PDF-22"])
+def test_exports_when_markdown_missing(req, missing, make_export_service, workdir):
+    out, _ = seed_sources(workdir)
+    for name in missing:
+        (out / name).unlink()
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert (out / "study.pdf").is_file()
+    for name in missing:
+        assert not (out / name).exists()
