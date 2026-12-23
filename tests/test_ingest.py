@@ -402,3 +402,29 @@ def test_fetched_video_id_mismatch_writes_nothing(req, make_service, workdir):
 
     assert result.ok is False
     assert not (workdir / "output").exists()
+
+
+@pytest.mark.parametrize("with_notes", [True, False])
+@pytest.mark.parametrize("req", ["PDF-21"])
+def test_ingest_force_removes_pdf_and_keeps_notes_warning(req, with_notes, use_service, workdir):
+    from typer.testing import CliRunner
+
+    from youtube_notes import cli
+
+    out = workdir / "output" / VIDEO_ID
+    out.mkdir(parents=True)
+    (out / "transcript.json").write_text("old transcript")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    if with_notes:
+        (out / "study_pack.json").write_text("old pack")
+        (out / "notes.md").write_text("old notes")
+    use_service()
+
+    result = CliRunner().invoke(cli.app, ["ingest", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        f"Warning: removed study notes for {VIDEO_ID}; "
+        f"run youtube-notes notes {WATCH_URL} to regenerate\n"
+    )
+    assert sorted(p.name for p in out.iterdir()) == ["metadata.json", "transcript.json"]

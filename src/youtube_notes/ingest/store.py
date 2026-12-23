@@ -62,7 +62,8 @@ class TranscriptStore:
             if target.exists() and not force:
                 raise OutputExists(video_id)
             removed_notes = any(
-                (target / name).exists() for name in ("study_pack.json", "notes.md", "recall.md")
+                (target / name).exists()
+                for name in ("study_pack.json", "notes.md", "recall.md", "study.pdf")
             )
             tmp = self.root / f".tmp-{video_id}-{os.getpid()}"
             backup = self.root / f".bak-{video_id}-{os.getpid()}"
