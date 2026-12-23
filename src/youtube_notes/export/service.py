@@ -1,4 +1,7 @@
 from dataclasses import dataclass
+from io import BytesIO
+
+from pypdf import PdfReader
 
 from youtube_notes.export.pdf import render_pdf
 from youtube_notes.export.store import ExportStore
@@ -31,5 +34,18 @@ class ExportService:
         with self.store.transcripts.lock(video_id):
             pack_bytes = path.read_bytes()
             pack = StudyPack.model_validate_json(pack_bytes)
-        self.store.publish(video_id, render_pdf(pack), pack_bytes)
+        pdf_bytes = render_pdf(pack)
+        if not _readable(pdf_bytes, pack.title):
+            return ExportResult(ok=False, error_message=EXPORT_FAILED)
+        self.store.publish(video_id, pdf_bytes, pack_bytes)
         return ExportResult(ok=True, output_path=f"./output/{video_id}/study.pdf")
+
+
+def _readable(pdf_bytes: bytes, title: str) -> bool:
+    if not pdf_bytes.startswith(b"%PDF"):
+        return False
+    reader = PdfReader(BytesIO(pdf_bytes))
+    if len(reader.pages) < 1:
+        return False
+    text = " ".join(page.extract_text() for page in reader.pages)
+    return " ".join(title.split()) in " ".join(text.split())
