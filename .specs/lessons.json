@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 2,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "weak_test::test text output with non latin scripts and emoji not only latin and accented text",
+      "text": "Test text output with non-Latin scripts and emoji, not only Latin and accented text",
+      "signal": "weak_test",
+      "scope": "export",
+      "status": "candidate",
+      "features": [
+        "pdf-export"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "verification.md finding 1 (PDF-22, src/youtube_notes/export/pdf.py) (export)"
+      ],
+      "created": "2026-12-23T03:59:51Z",
+      "last_seen": "2026-12-23T03:59:51Z"
+    }
+  ]
+}
