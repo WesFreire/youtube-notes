@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -13,6 +14,15 @@ from youtube_notes.notes.store import NotesStore
 
 VIDEO_ID = "dQw4w9WgXcQ"
 WATCH_URL = f"https://www.youtube.com/watch?v={VIDEO_ID}"
+
+
+def pytest_collection_modifyitems(config, items):
+    if os.environ.get("YOUTUBE_NOTES_LIVE") == "1":
+        return
+    skip_live = getattr(pytest.mark, "skip")(reason="live tests require YOUTUBE_NOTES_LIVE=1")
+    for item in items:
+        if item.get_closest_marker("live"):
+            item.add_marker(skip_live)
 
 
 @pytest.fixture
