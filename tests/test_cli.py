@@ -495,3 +495,19 @@ def test_notes_shell_variable_wins_over_dotenv(req, workdir, monkeypatch):
     assert result.exit_code == 0
     assert built["api_key"] == "file-key"
     assert built["models"] == ["shell-model", "shell-model"]
+
+
+@pytest.mark.parametrize("req", ["RECALL-03"])
+def test_recall_prints_recall_path_and_exits_zero(req, use_recall_service, workdir):
+    from conftest import recall_reply, seed_pack
+    from fakes import FakeLlmClient
+
+    out = seed_pack(workdir)
+    use_recall_service(FakeLlmClient([recall_reply()]))
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/recall.md\n"
+    assert result.stderr == ""
+    assert (out / "recall.md").is_file()

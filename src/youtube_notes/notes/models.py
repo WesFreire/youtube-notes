@@ -34,6 +34,25 @@ class PackSummary(BaseModel):
     takeaways: list[NonBlank] = Field(min_length=1)
 
 
+class Flashcard(BaseModel):
+    prompt: NonBlank
+    answer: NonBlank
+    start: float = Field(ge=0)
+
+
+class QuizItem(BaseModel):
+    stem: NonBlank
+    choices: list[NonBlank]
+    correct_index: int
+    explanation: NonBlank
+    start: float = Field(ge=0)
+
+
+class RecallBatch(BaseModel):
+    flashcards: list[Flashcard] = Field(min_length=1)
+    quizzes: list[QuizItem] = Field(min_length=1)
+
+
 class StudyPack(BaseModel):
     video_id: str
     title: str
@@ -42,3 +61,5 @@ class StudyPack(BaseModel):
     summary: NonBlank
     takeaways: list[NonBlank] = Field(min_length=1)
     topics: list[Topic] = Field(min_length=1)
+    flashcards: list[Flashcard] = []
+    quizzes: list[QuizItem] = []

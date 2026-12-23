@@ -7,6 +7,8 @@ from youtube_notes.ingest.service import IngestService
 from youtube_notes.ingest.store import TranscriptStore
 from youtube_notes.notes.service import NotesService
 from youtube_notes.notes.store import NotesStore
+from youtube_notes.recall.service import RecallService
+from youtube_notes.recall.store import RecallStore
 
 
 def _default_service() -> IngestService:
@@ -42,6 +44,16 @@ def _default_notes_service() -> NotesService:
 
 notes_service_factory: Callable[[], NotesService] = _default_notes_service
 
+
+def _default_recall_service() -> RecallService:
+    root = Path.cwd() / "output"
+    return RecallService(
+        llm_factory=_default_llm, store=RecallStore(root, TranscriptStore(root))
+    )
+
+
+recall_service_factory: Callable[[], RecallService] = _default_recall_service
+
 app = typer.Typer(no_args_is_help=True)
 
 
@@ -73,6 +85,19 @@ def notes(
 ) -> None:
     """Write study notes for a saved transcript to ./output/<video_id>."""
     result = notes_service_factory().run(url, force)
+    if not result.ok:
+        typer.echo(result.error_message, err=True)
+        raise typer.Exit(1)
+    typer.echo(result.output_path)
+
+
+@app.command()
+def recall(
+    url: str,
+    force: Annotated[bool, typer.Option("--force")] = False,
+) -> None:
+    """Write flashcards and quizzes for saved study notes to ./output/<video_id>."""
+    result = recall_service_factory().run(url, force)
     if not result.ok:
         typer.echo(result.error_message, err=True)
         raise typer.Exit(1)
