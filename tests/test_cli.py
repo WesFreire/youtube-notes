@@ -678,3 +678,18 @@ def test_recall_shell_variable_wins_over_dotenv(req, workdir, monkeypatch):
     assert result.exit_code == 0
     assert built["api_key"] == "file-key"
     assert built["models"] == ["shell-model"]
+
+
+@pytest.mark.parametrize("req", ["RECALL-25"])
+def test_recall_provider_error_prints_message(req, use_recall_service, workdir):
+    from conftest import seed_pack
+    from fakes import FakeLlmClient
+    from youtube_notes.notes.llm import LlmRateLimited
+
+    seed_pack(workdir)
+    use_recall_service(FakeLlmClient([LlmRateLimited()]))
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == "The model provider rate-limited the request\n"

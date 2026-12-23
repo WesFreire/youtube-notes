@@ -397,3 +397,41 @@ def test_failed_batch_fails_the_run_and_writes_nothing(req, make_recall_service,
     assert len(llm.requests) == 3
     assert (out / "study_pack.json").read_bytes() == before
     assert not (out / "recall.md").exists()
+
+
+def _provider_errors():
+    from youtube_notes.notes.llm import (
+        LlmAuthRejected,
+        LlmFailed,
+        LlmRateLimited,
+        LlmTimeout,
+        LlmUnreachable,
+    )
+
+    return [
+        (LlmAuthRejected(), "The model provider rejected the API key"),
+        (LlmUnreachable(), "Could not reach the model provider"),
+        (LlmTimeout(), "The model provider timed out"),
+        (LlmRateLimited(), "The model provider rate-limited the request"),
+        (LlmFailed("Model is not supported"),
+         "The model provider returned an error: Model is not supported"),
+    ]
+
+
+@pytest.mark.parametrize("case", range(5))
+@pytest.mark.parametrize("req", ["RECALL-25"])
+def test_provider_error_fails_with_its_message_and_writes_nothing(
+    req, case, make_recall_service, workdir
+):
+    error, message = _provider_errors()[case]
+    out = seed_pack(workdir, topics=_three_topics())
+    before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([recall_reply([card("G?", 1.36)], [quiz("G", 1.36)]), error])
+
+    result = make_recall_service(llm, batch_limit=1).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == message
+    assert len(llm.requests) == 2
+    assert (out / "study_pack.json").read_bytes() == before
+    assert not (out / "recall.md").exists()

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
-from youtube_notes.notes.llm import LlmClient
+from youtube_notes.notes.llm import LlmClient, LlmError
 from youtube_notes.notes.models import (
     Flashcard,
     QuizItem,
@@ -54,6 +54,8 @@ class RecallService:
             return RecallResult(ok=False, error_message=message)
         except MissingSetting as error:
             return RecallResult(ok=False, error_message=str(error))
+        except LlmError as error:
+            return RecallResult(ok=False, error_message=error.message)
         except Exception:
             return RecallResult(ok=False, error_message=RECALL_FAILED)
 
