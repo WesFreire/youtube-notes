@@ -1,6 +1,6 @@
 # reliability proofs
 
-**HEAD**: 1273428
+**HEAD**: c8a98ea
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 54 pass, 0 fail
@@ -81,7 +81,7 @@ tests/test_recall.py::test_failed_recall_refresh_leaves_previous_items[REL-43] P
 tests/test_recall.py::test_recall_sends_no_extra_validation_retry[REL-44] PASSED [ 99%]
 tests/test_recall.py::test_recall_miss_without_api_key_makes_no_request[REL-45] PASSED [100%]
 
-======================== 395 passed, 1 skipped in 7.92s ========================
+======================== 395 passed, 1 skipped in 8.06s ========================
 ```
 
 `Run live` - exit 0
@@ -97,5 +97,5 @@ collecting ... collected 396 items / 395 deselected / 1 selected
 
 tests/test_live.py::test_live_ingest_writes_timestamped_transcript[REL-37] PASSED [100%]
 
-====================== 1 passed, 395 deselected in 2.58s =======================
+====================== 1 passed, 395 deselected in 2.46s =======================
 ```
