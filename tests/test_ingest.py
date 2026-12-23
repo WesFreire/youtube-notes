@@ -480,3 +480,101 @@ def test_ingest_cache_hit_makes_no_youtube_call(req, make_service, workdir):
     assert captions.listed == []
     assert captions.fetched == []
     assert metadata.fetched == []
+
+
+@pytest.mark.parametrize("req", ["REL-04"])
+def test_language_mismatch_fetches_and_replaces_transcript(req, make_service, workdir):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.models import CaptionTrack
+
+    out = seed_ingest(workdir, language_code="en")
+    (out / "notes.md").write_text("old notes")
+    captions = FakeCaptionClient(
+        tracks=[
+            CaptionTrack(language="English", language_code="en", is_generated=False),
+            CaptionTrack(language="German", language_code="de", is_generated=False),
+        ]
+    )
+
+    result = make_service(captions=captions).run(WATCH_URL, "de", False)
+
+    stored = json.loads((workdir / "output" / VIDEO_ID / "transcript.json").read_text())
+    assert result.ok is True
+    assert stored["language_code"] == "de"
+    assert captions.fetched == [(VIDEO_ID, "de", False)]
+    assert not (out / "notes.md").exists()
+    assert result.warnings == [
+        f"Warning: removed study notes for {VIDEO_ID}; "
+        f"run youtube-notes notes {WATCH_URL} to regenerate"
+    ]
+
+
+@pytest.mark.parametrize("req", ["REL-05"])
+def test_refresh_fetches_and_replaces_saved_transcript(req, make_service, workdir):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.models import Snippet
+
+    seed_ingest(workdir)
+    captions = FakeCaptionClient(
+        snippets=[Snippet(text="refreshed captions", start=0.0, duration=1.0)]
+    )
+
+    result = make_service(captions=captions).run(WATCH_URL, None, True)
+
+    stored = json.loads((workdir / "output" / VIDEO_ID / "transcript.json").read_text())
+    assert result.ok is True
+    assert stored["snippets"][0]["text"] == "refreshed captions"
+    assert captions.fetched == [(VIDEO_ID, "en", False)]
+
+
+@pytest.mark.parametrize("req", ["REL-06"])
+def test_refresh_removes_notes_and_warns(req, make_service, workdir):
+    from conftest import seed_ingest
+
+    out = seed_ingest(workdir)
+    (out / "study_pack.json").write_text("{}")
+    (out / "notes.md").write_text("old notes")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+
+    result = make_service().run(WATCH_URL, None, True)
+
+    assert result.ok is True
+    assert not (out / "study_pack.json").exists()
+    assert not (out / "notes.md").exists()
+    assert not (out / "study.pdf").exists()
+    assert result.warnings == [
+        f"Warning: removed study notes for {VIDEO_ID}; "
+        f"run youtube-notes notes {WATCH_URL} to regenerate"
+    ]
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["transcript.json", "metadata.json"],
+)
+@pytest.mark.parametrize("req", ["REL-07"])
+def test_partial_or_invalid_cache_fails_without_youtube(
+    req, missing, make_service, workdir
+):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient, FakeMetadataClient
+
+    out = seed_ingest(workdir)
+    (out / missing).unlink()
+    captions = FakeCaptionClient()
+    metadata = FakeMetadataClient()
+
+    result = make_service(captions=captions, metadata=metadata).run(
+        WATCH_URL, None, False
+    )
+
+    assert result.ok is False
+    assert result.error_message == (
+        f"Stored files for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes ingest {WATCH_URL} --refresh"
+    )
+    assert captions.listed == []
+    assert captions.fetched == []
+    assert metadata.fetched == []

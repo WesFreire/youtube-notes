@@ -11,7 +11,7 @@
 - [x] **S1** Ingest cache hit with default config: reuse a valid saved transcript, print the directory, and call no YouTube - REL-01, REL-02, REL-03, REL-31
   Where: `src/youtube_notes/config.py`, `src/youtube_notes/cli.py`, `src/youtube_notes/ingest/service.py`, `tests/test_ingest.py`, `tests/test_cli.py`, `tests/test_config.py`, `tests/conftest.py`
   Gate also runs: the whole suite, since ingest re-run and CLI factories change
-- [ ] **S2** Ingest language miss, `--refresh`/`--force` replace, and invalid or partial cache - REL-04, REL-05, REL-06, REL-07
+- [x] **S2** Ingest language miss, `--refresh`/`--force` replace, and invalid or partial cache - REL-04, REL-05, REL-06, REL-07
   Where: `src/youtube_notes/ingest/service.py`, `src/youtube_notes/ingest/store.py`, `tests/test_ingest.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
 - [ ] **S3** Notes cache hit, missing `notes.md` rewrite, and store `model` on success - REL-08, REL-09, REL-10, REL-12

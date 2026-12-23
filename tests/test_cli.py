@@ -59,8 +59,8 @@ def _seed_existing(workdir):
     return out
 
 
-@pytest.mark.parametrize("req", ["ING-12"])
-def test_existing_output_without_force_refuses_and_keeps_files(
+@pytest.mark.parametrize("req", ["REL-07"])
+def test_invalid_saved_transcript_exits_one_and_keeps_files(
     req, use_service, workdir
 ):
     from fakes import FakeCaptionClient
@@ -73,7 +73,8 @@ def test_existing_output_without_force_refuses_and_keeps_files(
 
     assert result.exit_code == 1
     assert result.stderr == (
-        f"Output already exists: ./output/{VIDEO_ID} (pass --force to overwrite)\n"
+        f"Stored files for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes ingest {WATCH_URL} --refresh\n"
     )
     assert (out / "transcript.json").read_text() == "old transcript"
     assert (out / "metadata.json").read_text() == "old metadata"
@@ -95,6 +96,29 @@ def test_ingest_cache_hit_cli_prints_directory_and_exits_zero(
     assert result.exit_code == 0
     assert result.stdout == f"./output/{VIDEO_ID}\n"
     assert result.stderr == ""
+
+
+@pytest.mark.parametrize("req", ["REL-05"])
+def test_ingest_refresh_cli_replaces_saved_transcript(req, use_service, workdir):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.models import Snippet
+
+    seed_ingest(workdir)
+    use_service(
+        captions=FakeCaptionClient(
+            snippets=[Snippet(text="refreshed captions", start=0.0, duration=1.0)]
+        )
+    )
+
+    result = runner.invoke(app, ["ingest", WATCH_URL, "--refresh"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}\n"
+    stored = json.loads(
+        (workdir / "output" / VIDEO_ID / "transcript.json").read_text()
+    )
+    assert stored["snippets"][0]["text"] == "refreshed captions"
 
 
 @pytest.mark.parametrize(

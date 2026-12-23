@@ -82,9 +82,10 @@ def ingest(
     url: str,
     language: Annotated[str | None, typer.Option("--language")] = None,
     force: Annotated[bool, typer.Option("--force")] = False,
+    refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Save a video's captions to ./output/<video_id>."""
-    result = service_factory().run(url, language, force)
+    result = service_factory().run(url, language, force or refresh)
     for warning in result.warnings:
         typer.echo(warning, err=True)
     if not result.ok:

@@ -107,6 +107,19 @@ class IngestService:
             return None
         return transcript
 
+    def _cache_invalid(self, video_id: str) -> bool:
+        directory = self.store.path_for(video_id)
+        transcript_path = directory / "transcript.json"
+        metadata_path = directory / "metadata.json"
+        if not transcript_path.is_file() or not metadata_path.is_file():
+            return True
+        try:
+            load_transcript(transcript_path)
+            load_metadata(metadata_path)
+        except (OSError, ValueError):
+            return True
+        return False
+
     def run(self, url: str, language: str | None, force: bool) -> IngestResult:
         try:
             video_id = parse_video_id(url)
@@ -116,12 +129,20 @@ class IngestService:
             f"Output already exists: {self.output_label}/{video_id} "
             "(pass --force to overwrite)"
         )
-        if not force and self._cached_transcript(video_id, language) is not None:
-            return IngestResult(
-                ok=True, output_dir=f"{self.output_label}/{video_id}"
-            )
-        if self.store.exists(video_id) and not force:
-            return _failure(exists_message)
+        replace = force
+        if not force and self.store.exists(video_id):
+            cached = self._cached_transcript(video_id, language)
+            if cached is not None:
+                return IngestResult(
+                    ok=True, output_dir=f"{self.output_label}/{video_id}"
+                )
+            if self._cache_invalid(video_id):
+                return _failure(
+                    f"Stored files for video {video_id} are invalid; "
+                    f"run youtube-notes ingest {url} --refresh"
+                )
+            replace = True
+        force = replace
 
         try:
             track = select_track(self.captions.list_tracks(video_id), language)
