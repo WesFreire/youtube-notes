@@ -165,3 +165,68 @@ def test_pdf_includes_every_pack_field_as_stored(req, make_export_service, workd
         expected += [q["stem"], *q["choices"], q["choices"][q["correct_index"]], q["explanation"]]
     for value in expected:
         assert flat(value) in text, value
+
+
+def pdf_links(path) -> list[str]:
+    from pypdf import PdfReader
+
+    links = []
+    for page in PdfReader(path).pages:
+        for annot in page.get("/Annots") or []:
+            action = annot.get_object().get("/A")
+            if action and "/URI" in action:
+                links.append(action["/URI"])
+    return links
+
+
+def ordered(text: str, parts: list[str]) -> bool:
+    at = 0
+    for part in parts:
+        at = text.find(part, at)
+        if at < 0:
+            return False
+        at += len(part)
+    return True
+
+
+@pytest.mark.parametrize("req", ["PDF-07"])
+def test_sections_in_order_with_topic_time_and_link(req, make_export_service, workdir):
+    out = rich_pack(workdir)
+
+    make_export_service().run(WATCH_URL, force=False)
+
+    text = flat(pdf_text(out / "study.pdf"))
+    assert ordered(text, [
+        "Grafos: uma introdução", "Summary", "Key Takeaways",
+        "Grafos e árvores 0:01", "Кратчайший путь 1:02:05",
+        "Flashcards", "Quiz", "Answers",
+    ])
+    assert f"https://youtu.be/{VIDEO_ID}?t=1" in text
+    assert f"https://youtu.be/{VIDEO_ID}?t=3725" in text
+    links = pdf_links(out / "study.pdf")
+    assert f"https://youtu.be/{VIDEO_ID}?t=1" in links
+    assert f"https://youtu.be/{VIDEO_ID}?t=3725" in links
+
+
+@pytest.mark.parametrize("req", ["PDF-08"])
+def test_items_have_time_and_link_and_answers_come_last(req, make_export_service, workdir):
+    out = rich_pack(workdir)
+
+    make_export_service().run(WATCH_URL, force=False)
+
+    text = flat(pdf_text(out / "study.pdf"))
+    questions_at = text.index("Flashcards", text.index("Кратчайший путь 1:02:05"))
+    answers_at = text.index("Answers", questions_at)
+    questions, answers = text[questions_at:answers_at], text[answers_at:]
+    assert "O que é um grafo? 0:01" in questions
+    assert "Что такое путь? 1:02:05" in questions
+    assert "Um grafo tem? 0:01" in questions
+    assert "Путь это? 1:02:05" in questions
+    assert questions.count(f"https://youtu.be/{VIDEO_ID}?t=1 ") == 2
+    assert questions.count(f"https://youtu.be/{VIDEO_ID}?t=3725") == 2
+    assert pdf_links(out / "study.pdf").count(f"https://youtu.be/{VIDEO_ID}?t=3725") == 3
+    for hidden in ["Nós e arestas.", "Последовательность.", "Grafos ligam nós.", "Замкнутый путь.", " — "]:
+        assert hidden not in questions
+    assert ordered(answers, ["Nós e arestas.", "Последовательность."])
+    assert "A. Nós — Grafos ligam nós." in answers
+    assert "B. Цикл — Замкнутый путь." in answers

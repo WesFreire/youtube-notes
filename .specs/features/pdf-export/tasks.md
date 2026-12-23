@@ -11,7 +11,7 @@
 - [x] **S1** Read the saved study pack, render a PDF, write `study.pdf`, print the PDF path, and make no model request - PDF-01, PDF-02, PDF-03, PDF-12
   Where: `pyproject.toml` (add `fpdf2` and `pypdf`), `src/youtube_notes/export/`, `src/youtube_notes/cli.py`, `tests/test_export.py`, `tests/test_cli.py`, `tests/conftest.py`
 - [x] **S2** A4 page, readable PDF, and pack text as stored - PDF-04, PDF-05, PDF-06
-- [ ] **S3** Section order, timestamp links, and answers after the questions - PDF-07, PDF-08
+- [x] **S3** Section order, timestamp links, and answers after the questions - PDF-07, PDF-08
 - [ ] **S4** Missing or invalid study notes, missing recall items, and bad URLs - PDF-09, PDF-10, PDF-13, PDF-15
 - [ ] **S5** Leave the pack and Markdown untouched, and export when Markdown files are missing - PDF-11, PDF-16, PDF-22
 - [ ] **S6** Refuse an existing PDF unless `--force`, replace with `--force`, and publish the PDF or leave the previous file - PDF-14, PDF-17, PDF-18
