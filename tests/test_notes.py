@@ -799,3 +799,85 @@ def test_topic_heading_escapes_backslashes_and_brackets(req, make_notes_service,
     assert headings == [
         f"## Arrays \\[part 1\\] and a\\\\b [0:01](https://youtu.be/{VIDEO_ID}?t=1)"
     ]
+
+
+PDF_WARNING = (
+    f"Warning: removed PDF for {VIDEO_ID}; run youtube-notes export {WATCH_URL} to regenerate"
+)
+
+
+def _seed_pdf(workdir):
+    from conftest import seed_pack
+
+    seed_ingest(workdir)
+    out = seed_pack(workdir)
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    return out
+
+
+def _notes_force_run(make_notes_service):
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+    return make_notes_service(llm).run(WATCH_URL, force=True)
+
+
+@pytest.mark.parametrize("req", ["PDF-19"])
+def test_notes_force_removes_pdf_and_warns(req, make_notes_service, workdir):
+    out = _seed_pdf(workdir)
+
+    result = _notes_force_run(make_notes_service)
+
+    assert result.ok
+    assert not (out / "study.pdf").exists()
+    assert result.warnings == [PDF_WARNING]
+    assert not [p for p in out.iterdir() if p.name.startswith(".notes-")]
+
+
+@pytest.mark.parametrize("req", ["PDF-19"])
+def test_notes_force_with_recall_and_pdf_warns_for_both(req, make_notes_service, workdir):
+    out = _seed_pdf(workdir)
+    (out / "recall.md").write_text("old recall")
+
+    result = _notes_force_run(make_notes_service)
+
+    assert result.ok
+    assert result.warnings == [
+        f"Warning: removed recall items for {VIDEO_ID}; "
+        f"run youtube-notes recall {WATCH_URL} to regenerate",
+        PDF_WARNING,
+    ]
+
+
+@pytest.mark.parametrize("req", ["PDF-19"])
+def test_notes_force_failure_restores_pdf(req, make_notes_service, workdir, monkeypatch):
+    from pathlib import Path
+
+    out = _seed_pdf(workdir)
+    real_rename = Path.rename
+
+    def rename(self, target):
+        if Path(target).name == "notes.md" and ".notes-tmp-" in str(self):
+            raise OSError("disk full")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+    result = _notes_force_run(make_notes_service)
+
+    assert not result.ok
+    assert (out / "study.pdf").read_bytes() == b"%PDF old"
+
+
+@pytest.mark.parametrize("req", ["PDF-19"])
+def test_notes_force_cli_prints_pdf_warning(req, use_notes_service, workdir):
+    from typer.testing import CliRunner
+
+    from youtube_notes.cli import app
+
+    _seed_pdf(workdir)
+    use_notes_service(FakeLlmClient([topics_reply(topic()), summary_reply()]))
+
+    result = CliRunner().invoke(app, ["notes", WATCH_URL, "--force"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
+    assert result.stderr == PDF_WARNING + "\n"

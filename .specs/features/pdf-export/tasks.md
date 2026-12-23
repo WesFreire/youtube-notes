@@ -15,7 +15,7 @@
 - [x] **S4** Missing or invalid study notes, missing recall items, and bad URLs - PDF-09, PDF-10, PDF-13, PDF-15
 - [x] **S5** Leave the pack and Markdown untouched, and export when Markdown files are missing - PDF-11, PDF-16, PDF-22
 - [x] **S6** Refuse an existing PDF unless `--force`, replace with `--force`, and publish the PDF or leave the previous file - PDF-14, PDF-17, PDF-18
-- [ ] **S7** `notes --force` removes `study.pdf` and warns - PDF-19
+- [x] **S7** `notes --force` removes `study.pdf` and warns - PDF-19
   Where: `src/youtube_notes/notes/store.py`, `src/youtube_notes/notes/service.py`, `tests/test_notes.py`
   Gate also runs: the whole suite, since notes publish changes
 - [ ] **S8** `recall --force` removes `study.pdf` and warns - PDF-20

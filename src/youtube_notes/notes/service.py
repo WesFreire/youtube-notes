@@ -190,10 +190,18 @@ class NotesService:
             topics=topics,
         )
         warnings = []
-        if self.store.publish(pack, render_markdown(pack), force, transcript_bytes):
+        dropped_recall, dropped_pdf = self.store.publish(
+            pack, render_markdown(pack), force, transcript_bytes
+        )
+        if dropped_recall:
             warnings.append(
                 f"Warning: removed recall items for {video_id}; "
                 f"run youtube-notes recall {url} to regenerate"
+            )
+        if dropped_pdf:
+            warnings.append(
+                f"Warning: removed PDF for {video_id}; "
+                f"run youtube-notes export {url} to regenerate"
             )
         return NotesResult(
             ok=True, output_path=f"./output/{video_id}/notes.md", warnings=warnings
