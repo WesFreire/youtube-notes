@@ -1,6 +1,6 @@
 # pdf-export proofs
 
-**HEAD**: 821f8fa
+**HEAD**: 63b9352
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 24 pass, 0 fail
@@ -51,5 +51,5 @@ tests/test_recall.py::test_recall_force_removes_pdf_and_warns[PDF-20] PASSED [ 9
 tests/test_recall.py::test_recall_force_without_pdf_has_no_warning[PDF-20] PASSED [ 99%]
 tests/test_recall.py::test_recall_force_failure_restores_pdf[PDF-20] PASSED [100%]
 
-============================= 309 passed in 1.44s ==============================
+============================= 314 passed in 7.05s ==============================
 ```
