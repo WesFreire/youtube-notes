@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from urllib.error import HTTPError
 
 import pytest
+import requests
 import youtube_transcript_api as yta
 
 from youtube_notes.ingest import captions
@@ -272,3 +273,84 @@ def test_llm_client_reports_the_providers_own_error_message(
         client.complete([{"role": "user", "content": "hi"}])
 
     assert raised.value.message == f"The model provider returned an error: {detail}"
+
+
+class _Snippet:
+    text = "hi"
+    start = 0.0
+    duration = 1.0
+
+
+class _Fetched:
+    video_id = VID
+    language = "English"
+    language_code = "en"
+    is_generated = False
+    snippets = [_Snippet()]
+
+
+class _Track:
+    language = "English"
+    language_code = "en"
+    is_generated = False
+
+    def fetch(self):
+        return _Fetched()
+
+
+class _FlakyApi:
+    def __init__(self, error, fail_times):
+        self.error = error
+        self.fail_times = fail_times
+        self.calls = 0
+
+    def list(self, video_id):
+        self.calls += 1
+        if self.calls <= self.fail_times:
+            raise self.error
+        return [_Track()]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [requests.Timeout(), requests.ConnectionError()],
+)
+@pytest.mark.parametrize("req", ["REL-33"])
+def test_caption_list_retries_timeout_and_connection_errors(req, error):
+    api = _FlakyApi(error, fail_times=2)
+    client = captions.YoutubeCaptionClient(api=api)
+
+    tracks = client.list_tracks(VID)
+
+    assert tracks[0].language_code == "en"
+    assert api.calls == 3
+
+
+@pytest.mark.parametrize("req", ["REL-34"])
+def test_caption_list_stops_after_three_timeouts(req):
+    api = _FlakyApi(requests.Timeout(), fail_times=3)
+    client = captions.YoutubeCaptionClient(api=api)
+
+    with pytest.raises(captions.CaptionTimeout):
+        client.list_tracks(VID)
+
+    assert api.calls == 3
+
+
+@pytest.mark.parametrize("req", ["REL-35"])
+def test_caption_list_does_not_retry_blocked_request(req):
+    api = _RaisingApi(yta.RequestBlocked(VID))
+    api.calls = 0
+    original = api.list
+
+    def counted(video_id):
+        api.calls += 1
+        return original(video_id)
+
+    api.list = counted
+    client = captions.YoutubeCaptionClient(api=api)
+
+    with pytest.raises(captions.RequestBlocked):
+        client.list_tracks(VID)
+
+    assert api.calls == 1

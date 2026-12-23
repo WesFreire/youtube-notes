@@ -1194,3 +1194,23 @@ def test_recall_refresh_drops_pdf_and_warns(req, use_recall_service, workdir):
         f"run youtube-notes export {WATCH_URL} to regenerate\n"
     )
     assert not (out / "study.pdf").exists()
+
+
+@pytest.mark.parametrize("req", ["REL-32"])
+def test_generated_caption_warning_prints_on_cli_cache_hit(
+    req, use_service, workdir
+):
+    from conftest import seed_ingest
+
+    out = seed_ingest(workdir)
+    transcript = json.loads((out / "transcript.json").read_text())
+    transcript["is_generated"] = True
+    (out / "transcript.json").write_text(json.dumps(transcript))
+    use_service()
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        f"Warning: captions for {VIDEO_ID} are auto-generated\n"
+    )

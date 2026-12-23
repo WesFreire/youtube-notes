@@ -133,8 +133,15 @@ class IngestService:
         if not force and self.store.exists(video_id):
             cached = self._cached_transcript(video_id, language)
             if cached is not None:
+                warnings = []
+                if cached.is_generated:
+                    warnings.append(
+                        f"Warning: captions for {video_id} are auto-generated"
+                    )
                 return IngestResult(
-                    ok=True, output_dir=f"{self.output_label}/{video_id}"
+                    ok=True,
+                    output_dir=f"{self.output_label}/{video_id}",
+                    warnings=warnings,
                 )
             if self._cache_invalid(video_id):
                 return _failure(
@@ -158,6 +165,8 @@ class IngestService:
 
         meta = self.metadata.fetch(video_id)
         warnings = []
+        if fetched.is_generated:
+            warnings.append(f"Warning: captions for {video_id} are auto-generated")
         if meta is None:
             meta = VideoMetadata(title=video_id, channel=video_id)
             warnings.append(f"Warning: could not fetch video metadata for {video_id}")

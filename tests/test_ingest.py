@@ -578,3 +578,44 @@ def test_partial_or_invalid_cache_fails_without_youtube(
     assert captions.listed == []
     assert captions.fetched == []
     assert metadata.fetched == []
+
+
+@pytest.mark.parametrize("req", ["REL-32"])
+def test_generated_captions_warn_on_ingest_and_cache_hit(
+    req, make_service, workdir
+):
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.models import CaptionTrack
+
+    tracks = [CaptionTrack(language="English", language_code="en", is_generated=True)]
+    first = make_service(captions=FakeCaptionClient(tracks=tracks)).run(
+        WATCH_URL, None, False
+    )
+    hit = make_service(captions=FakeCaptionClient(tracks=tracks)).run(
+        WATCH_URL, None, False
+    )
+
+    warning = f"Warning: captions for {VIDEO_ID} are auto-generated"
+    assert first.ok
+    assert warning in first.warnings
+    assert hit.ok
+    assert warning in hit.warnings
+
+
+@pytest.mark.parametrize("req", ["REL-34"])
+def test_ingest_timeout_exhaustion_fails_and_keeps_previous_files(
+    req, make_service, workdir
+):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.captions import CaptionTimeout
+
+    out = seed_ingest(workdir)
+    before = (out / "transcript.json").read_bytes()
+    result = make_service(captions=FakeCaptionClient(error=CaptionTimeout())).run(
+        WATCH_URL, None, True
+    )
+
+    assert not result.ok
+    assert result.error_message == "Ingest failed"
+    assert (out / "transcript.json").read_bytes() == before

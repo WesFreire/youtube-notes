@@ -31,7 +31,12 @@ class CaptionTimeout(CaptionError):
     pass
 
 
+class CaptionConnection(CaptionError):
+    pass
+
+
 CAPTION_TIMEOUT_SECONDS = 30
+CAPTION_ATTEMPTS = 3
 
 
 def _timeout_session():
@@ -62,6 +67,8 @@ def _map_library_errors(func):
             return func(*args, **kwargs)
         except requests.Timeout as e:
             raise CaptionTimeout() from e
+        except requests.ConnectionError as e:
+            raise CaptionConnection() from e
         except yta.TranscriptsDisabled as e:
             raise TranscriptsDisabled() from e
         except yta.AgeRestricted as e:
@@ -76,6 +83,19 @@ def _map_library_errors(func):
     return wrapper
 
 
+def _retry_transient(func):
+    def wrapper(*args, **kwargs):
+        last: Exception | None = None
+        for _ in range(CAPTION_ATTEMPTS):
+            try:
+                return func(*args, **kwargs)
+            except (CaptionTimeout, CaptionConnection) as error:
+                last = error
+        raise last
+
+    return wrapper
+
+
 class YoutubeCaptionClient:
     def __init__(self, api=None) -> None:
         if api is None:
@@ -84,6 +104,7 @@ class YoutubeCaptionClient:
             api = YouTubeTranscriptApi(http_client=_timeout_session())
         self._api = api
 
+    @_retry_transient
     @_map_library_errors
     def list_tracks(self, video_id: str) -> list[CaptionTrack]:
         return [
@@ -95,6 +116,7 @@ class YoutubeCaptionClient:
             for t in self._api.list(video_id)
         ]
 
+    @_retry_transient
     @_map_library_errors
     def fetch_track(
         self, video_id: str, language_code: str, is_generated: bool

@@ -36,7 +36,7 @@
 - [x] **S10** `output_dir`, invalid toml, and paths that follow the configured root - REL-29, REL-30, REL-40
   Where: `src/youtube_notes/config.py`, `src/youtube_notes/cli.py`, services that print `./output`, `tests/test_config.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
-- [ ] **S11** Auto-generated caption warning, ingest retries, retry exhaustion, no retry on permanent errors - REL-32, REL-33, REL-34, REL-35
+- [x] **S11** Auto-generated caption warning, ingest retries, retry exhaustion, no retry on permanent errors - REL-32, REL-33, REL-34, REL-35
   Where: `src/youtube_notes/ingest/captions.py`, `src/youtube_notes/ingest/service.py`, `src/youtube_notes/cli.py`, `tests/test_adapters.py`, `tests/test_ingest.py`
 - [ ] **S12** Failed refresh leaves previous files; LLM retries stay as they are - REL-41, REL-42, REL-43, REL-44
   Where: `src/youtube_notes/ingest/store.py`, `src/youtube_notes/notes/store.py`, `src/youtube_notes/recall/store.py`, `tests/test_ingest.py`, `tests/test_notes.py`, `tests/test_recall.py`
