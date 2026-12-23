@@ -32,8 +32,9 @@ class ExportResult:
 
 
 class ExportService:
-    def __init__(self, store: ExportStore) -> None:
+    def __init__(self, store: ExportStore, output_label: str = "./output") -> None:
         self.store = store
+        self.output_label = output_label
 
     def run(self, url: str, force: bool) -> ExportResult:
         try:
@@ -59,7 +60,7 @@ class ExportService:
             )
         except OutputExists:
             message = (
-                f"PDF already exists: ./output/{video_id}/study.pdf "
+                f"PDF already exists: {self.output_label}/{video_id}/study.pdf "
                 "(pass --force to overwrite)"
             )
         except Exception:
@@ -69,7 +70,7 @@ class ExportService:
     def _run(self, video_id: str, force: bool) -> ExportResult:
         if self.store.pdf_exists(video_id) and not force:
             return ExportResult(
-                ok=True, output_path=f"./output/{video_id}/study.pdf"
+                ok=True, output_path=f"{self.output_label}/{video_id}/study.pdf"
             )
         pack, pack_bytes = self._read(video_id)
         if not pack.flashcards or not pack.quizzes:
@@ -78,7 +79,9 @@ class ExportService:
         if not _readable(pdf_bytes, pack.title):
             return ExportResult(ok=False, error_message=EXPORT_FAILED)
         self.store.publish(video_id, pdf_bytes, force, pack_bytes)
-        return ExportResult(ok=True, output_path=f"./output/{video_id}/study.pdf")
+        return ExportResult(
+            ok=True, output_path=f"{self.output_label}/{video_id}/study.pdf"
+        )
 
     def _read(self, video_id: str) -> tuple[StudyPack, bytes]:
         path = self.store.pack_path(video_id)

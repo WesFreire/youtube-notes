@@ -79,7 +79,7 @@ class RecallService:
             return RecallResult(ok=False, error_message=message)
         except OutputExists:
             message = (
-                f"Recall items already exist: ./output/{video_id}/recall.md "
+                f"Recall items already exist: {self.output_label}/{video_id}/recall.md "
                 "(pass --force to overwrite)"
             )
             return RecallResult(ok=False, error_message=message)

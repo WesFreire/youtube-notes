@@ -156,7 +156,7 @@ class NotesService:
             return NotesResult(ok=False, error_message=message)
         except OutputExists:
             message = (
-                f"Study notes already exist: ./output/{video_id}/study_pack.json "
+                f"Study notes already exist: {self.output_label}/{video_id}/study_pack.json "
                 "(pass --force to overwrite)"
             )
             return NotesResult(ok=False, error_message=message)

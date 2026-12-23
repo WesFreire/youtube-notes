@@ -33,7 +33,7 @@
   Gate also runs: the whole suite
 - [x] **S9** Read `youtube-notes.toml` keys; env wins for model; `--language` wins; API key stays in env/`.env` - REL-25, REL-26, REL-27, REL-28
   Where: `src/youtube_notes/config.py`, `src/youtube_notes/notes/settings.py`, `src/youtube_notes/cli.py`, `tests/test_config.py`, `tests/test_cli.py`
-- [ ] **S10** `output_dir`, invalid toml, and paths that follow the configured root - REL-29, REL-30, REL-40
+- [x] **S10** `output_dir`, invalid toml, and paths that follow the configured root - REL-29, REL-30, REL-40
   Where: `src/youtube_notes/config.py`, `src/youtube_notes/cli.py`, services that print `./output`, `tests/test_config.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
 - [ ] **S11** Auto-generated caption warning, ingest retries, retry exhaustion, no retry on permanent errors - REL-32, REL-33, REL-34, REL-35

@@ -1101,6 +1101,45 @@ def test_notes_reads_api_key_from_env_when_toml_sets_model(
     assert built["api_key"] == "env-key"
 
 
+@pytest.mark.parametrize("req", ["REL-29"])
+def test_ingest_writes_under_toml_output_dir(req, use_service, workdir):
+    (workdir / "youtube-notes.toml").write_text('output_dir = "notes-out"\n')
+    use_service()
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert (workdir / "notes-out" / VIDEO_ID / "transcript.json").is_file()
+    assert not (workdir / "output").exists()
+
+
+@pytest.mark.parametrize("req", ["REL-30"])
+def test_invalid_toml_exits_one_without_youtube(req, workdir, monkeypatch):
+    (workdir / "youtube-notes.toml").write_text('api_key = "secret"\n')
+
+    def refuse():
+        raise AssertionError("no YouTube client may be built")
+
+    monkeypatch.setattr("youtube_notes.cli.service_factory", refuse)
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Invalid config: youtube-notes.toml\n"
+    assert not (workdir / "output").exists()
+
+
+@pytest.mark.parametrize("req", ["REL-40"])
+def test_custom_output_dir_appears_in_stdout_path(req, use_service, workdir):
+    (workdir / "youtube-notes.toml").write_text('output_dir = "notes-out"\n')
+    use_service()
+
+    result = runner.invoke(app, ["ingest", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"notes-out/{VIDEO_ID}\n"
+
+
 @pytest.mark.parametrize("req", ["REL-20"])
 def test_recall_refresh_flag_regenerates_matching_items(
     req, use_recall_service, workdir

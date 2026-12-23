@@ -92,8 +92,28 @@ recall_service_factory: Callable[[], RecallService] = _default_recall_service
 
 
 def _default_export_service() -> ExportService:
-    root = Path.cwd() / "output"
-    return ExportService(store=ExportStore(root, TranscriptStore(root)))
+    import os
+
+    from youtube_notes.config import load_app_config
+
+    config = load_app_config(Path.cwd(), os.environ)
+    root = config.output_root
+    return ExportService(
+        store=ExportStore(root, TranscriptStore(root)),
+        output_label=config.output_label,
+    )
+
+
+def _require_config() -> None:
+    import os
+
+    from youtube_notes.config import InvalidConfig, load_app_config
+
+    try:
+        load_app_config(Path.cwd(), os.environ)
+    except InvalidConfig as error:
+        typer.echo(error.message, err=True)
+        raise typer.Exit(1)
 
 
 export_service_factory: Callable[[], ExportService] = _default_export_service
@@ -114,6 +134,7 @@ def ingest(
     refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Save a video's captions to ./output/<video_id>."""
+    _require_config()
     if language is None:
         import os
 
@@ -136,6 +157,7 @@ def notes(
     refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Write study notes for a saved transcript to ./output/<video_id>."""
+    _require_config()
     result = notes_service_factory().run(url, force or refresh)
     if not result.ok:
         typer.echo(result.error_message, err=True)
@@ -152,6 +174,7 @@ def recall(
     refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Write flashcards and quizzes for saved study notes to ./output/<video_id>."""
+    _require_config()
     result = recall_service_factory().run(url, force or refresh)
     if not result.ok:
         typer.echo(result.error_message, err=True)
@@ -168,6 +191,7 @@ def export(
     refresh: Annotated[bool, typer.Option("--refresh")] = False,
 ) -> None:
     """Write a printable PDF of saved study notes to ./output/<video_id>."""
+    _require_config()
     result = export_service_factory().run(url, force or refresh)
     if not result.ok:
         typer.echo(result.error_message, err=True)

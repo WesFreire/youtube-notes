@@ -24,10 +24,16 @@ def workdir(tmp_path, monkeypatch):
 @pytest.fixture
 def make_service(workdir):
     def build(captions=None, metadata=None) -> IngestService:
+        import os
+
+        from youtube_notes.config import load_app_config
+
+        config = load_app_config(workdir, os.environ)
         return IngestService(
             captions=captions or FakeCaptionClient(),
             metadata=metadata or FakeMetadataClient(),
-            store=TranscriptStore(workdir / "output"),
+            store=TranscriptStore(config.output_root),
+            output_label=config.output_label,
         )
 
     return build
@@ -80,8 +86,14 @@ def summary_reply(summary="A lecture on graphs.", takeaways=("Graphs model links
 @pytest.fixture
 def make_notes_service(workdir):
     def build(llm, **limits) -> NotesService:
-        root = workdir / "output"
+        import os
+
+        from youtube_notes.config import load_app_config
+
+        config = load_app_config(workdir, os.environ)
+        root = config.output_root
         limits.setdefault("model", "fixture-model")
+        limits.setdefault("output_label", config.output_label)
         return NotesService(
             llm_factory=lambda: llm,
             store=NotesStore(root, TranscriptStore(root)),
@@ -156,8 +168,14 @@ def make_recall_service(workdir):
     from youtube_notes.recall.store import RecallStore
 
     def build(llm, **limits) -> RecallService:
-        root = workdir / "output"
+        import os
+
+        from youtube_notes.config import load_app_config
+
+        config = load_app_config(workdir, os.environ)
+        root = config.output_root
         limits.setdefault("model", "fixture-model")
+        limits.setdefault("output_label", config.output_label)
         return RecallService(
             llm_factory=lambda: llm,
             store=RecallStore(root, TranscriptStore(root)),
@@ -199,8 +217,16 @@ def make_export_service(workdir):
     from youtube_notes.export.store import ExportStore
 
     def build() -> ExportService:
-        root = workdir / "output"
-        return ExportService(store=ExportStore(root, TranscriptStore(root)))
+        import os
+
+        from youtube_notes.config import load_app_config
+
+        config = load_app_config(workdir, os.environ)
+        root = config.output_root
+        return ExportService(
+            store=ExportStore(root, TranscriptStore(root)),
+            output_label=config.output_label,
+        )
 
     return build
 
