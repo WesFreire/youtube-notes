@@ -693,3 +693,35 @@ def test_recall_provider_error_prints_message(req, use_recall_service, workdir):
 
     assert result.exit_code == 1
     assert result.stderr == "The model provider rate-limited the request\n"
+
+
+@pytest.mark.parametrize("req", ["RECALL-14"])
+def test_recall_without_study_pack_exits_one_with_message(req, use_recall_service, workdir):
+    from fakes import FakeLlmClient
+
+    llm = FakeLlmClient([])
+    use_recall_service(llm)
+
+    result = runner.invoke(app, ["recall", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"No study notes found for video {VIDEO_ID}; "
+        f"run youtube-notes notes {WATCH_URL} first\n"
+    )
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["RECALL-24"])
+def test_recall_invalid_url_exits_one(req, use_recall_service, workdir):
+    from fakes import FakeLlmClient
+
+    llm = FakeLlmClient([])
+    use_recall_service(llm)
+
+    result = runner.invoke(app, ["recall", "https://vimeo.com/1"])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Invalid YouTube video URL\n"
+    assert result.stdout == ""
+    assert llm.requests == []

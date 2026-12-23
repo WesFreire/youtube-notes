@@ -24,6 +24,14 @@ class InvalidRecallItems(Exception):
     pass
 
 
+class NoStudyPack(Exception):
+    pass
+
+
+class InvalidStudyPack(Exception):
+    pass
+
+
 @dataclass
 class RecallResult:
     ok: bool
@@ -49,6 +57,18 @@ class RecallService:
             return RecallResult(ok=False, error_message="Invalid YouTube video URL")
         try:
             return self._run(video_id, force)
+        except NoStudyPack:
+            message = (
+                f"No study notes found for video {video_id}; "
+                f"run youtube-notes notes {url} first"
+            )
+            return RecallResult(ok=False, error_message=message)
+        except InvalidStudyPack:
+            message = (
+                f"Study notes for video {video_id} are invalid; "
+                f"run youtube-notes notes {url} --force"
+            )
+            return RecallResult(ok=False, error_message=message)
         except InvalidRecallItems:
             message = f"The model returned invalid recall items for video {video_id}"
             return RecallResult(ok=False, error_message=message)
@@ -72,11 +92,22 @@ class RecallService:
                     raise InvalidRecallItems() from error
                 messages = retry_messages(messages, reply, str(error))
 
-    def _run(self, video_id: str, force: bool) -> RecallResult:
+    def _read(self, video_id: str) -> tuple[StudyPack, bytes]:
         path = self.store.pack_path(video_id)
+        if not path.is_file():
+            raise NoStudyPack()
         with self.store.transcripts.lock(video_id):
-            pack_bytes = path.read_bytes()
-        pack = StudyPack.model_validate_json(pack_bytes)
+            if not path.is_file():
+                raise NoStudyPack()
+            try:
+                pack_bytes = path.read_bytes()
+                pack = StudyPack.model_validate_json(pack_bytes)
+            except (OSError, ValueError) as error:
+                raise InvalidStudyPack() from error
+        return pack, pack_bytes
+
+    def _run(self, video_id: str, force: bool) -> RecallResult:
+        pack, pack_bytes = self._read(video_id)
         llm = self.llm_factory()
         flashcards: list[Flashcard] = []
         quizzes: list[QuizItem] = []

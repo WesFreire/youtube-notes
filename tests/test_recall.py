@@ -435,3 +435,103 @@ def test_provider_error_fails_with_its_message_and_writes_nothing(
     assert len(llm.requests) == 2
     assert (out / "study_pack.json").read_bytes() == before
     assert not (out / "recall.md").exists()
+
+
+class _NoModel:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self):
+        self.calls += 1
+        raise AssertionError("no model client may be built")
+
+
+def _service_without_model(workdir):
+    from youtube_notes.ingest.store import TranscriptStore
+    from youtube_notes.recall.service import RecallService
+    from youtube_notes.recall.store import RecallStore
+
+    root = workdir / "output"
+    factory = _NoModel()
+    return RecallService(llm_factory=factory, store=RecallStore(root, TranscriptStore(root))), factory
+
+
+@pytest.mark.parametrize("make_output", [False, True])
+@pytest.mark.parametrize("req", ["RECALL-14"])
+def test_missing_study_pack_fails_without_request(req, make_output, workdir):
+    url = f"https://youtu.be/{VIDEO_ID}?si=share123"
+    if make_output:
+        (workdir / "output" / VIDEO_ID).mkdir(parents=True)
+    service, factory = _service_without_model(workdir)
+
+    result = service.run(url, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"No study notes found for video {VIDEO_ID}; run youtube-notes notes {url} first"
+    )
+    assert factory.calls == 0
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "not json",
+        '{"video_id": "x"}',
+        json.dumps({
+            "video_id": VIDEO_ID, "title": "T", "source_url": WATCH_URL,
+            "language_code": "en", "summary": "S", "takeaways": ["K"], "topics": [],
+        }),
+    ],
+)
+@pytest.mark.parametrize("req", ["RECALL-15"])
+def test_invalid_study_pack_fails_without_request(req, content, workdir):
+    out = seed_pack(workdir)
+    (out / "study_pack.json").write_text(content)
+    service, factory = _service_without_model(workdir)
+
+    result = service.run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Study notes for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes notes {WATCH_URL} --force"
+    )
+    assert factory.calls == 0
+    assert (out / "study_pack.json").read_text() == content
+
+
+@pytest.mark.parametrize("outcome", ["success", "invalid", "provider"])
+@pytest.mark.parametrize("req", ["RECALL-19"])
+def test_ingest_files_and_notes_md_stay_byte_identical(
+    req, outcome, make_recall_service, workdir
+):
+    from youtube_notes.notes.llm import LlmTimeout
+
+    out = seed_pack(workdir)
+    names = ("transcript.json", "metadata.json", "notes.md")
+    before = {n: (out / n).read_bytes() for n in names}
+    replies = {
+        "success": [recall_reply()],
+        "invalid": [recall_reply(quizzes=[]), recall_reply(quizzes=[])],
+        "provider": [LlmTimeout()],
+    }[outcome]
+
+    make_recall_service(FakeLlmClient(replies)).run(WATCH_URL, force=False)
+
+    assert {n: (out / n).read_bytes() for n in names} == before
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["not a url", "https://vimeo.com/123456789", "https://www.youtube.com/playlist?list=PL1"],
+)
+@pytest.mark.parametrize("req", ["RECALL-24"])
+def test_invalid_url_fails_without_request(req, url, workdir):
+    service, factory = _service_without_model(workdir)
+
+    result = service.run(url, force=False)
+
+    assert not result.ok
+    assert result.error_message == "Invalid YouTube video URL"
+    assert factory.calls == 0

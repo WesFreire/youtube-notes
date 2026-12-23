@@ -17,7 +17,7 @@
 - [x] **S6** Environment settings, missing model or key, and `.env` - RECALL-20, RECALL-21, RECALL-23, RECALL-26
   Where: `src/youtube_notes/cli.py` (reuse `_default_llm`), `tests/test_cli.py`
 - [x] **S7** Provider error messages - RECALL-25
-- [ ] **S8** Missing or invalid study notes, bad URLs, and ingest files plus `notes.md` left untouched - RECALL-14, RECALL-15, RECALL-19, RECALL-24
+- [x] **S8** Missing or invalid study notes, bad URLs, and ingest files plus `notes.md` left untouched - RECALL-14, RECALL-15, RECALL-19, RECALL-24
 - [ ] **S9** Refuse existing recall unless `--force`, replace with `--force`, and publish both files or neither - RECALL-16, RECALL-17, RECALL-18
 - [ ] **S10** `notes --force` drops recall items, removes `recall.md`, and warns - RECALL-22
   Where: `src/youtube_notes/notes/store.py`, `src/youtube_notes/notes/service.py`, `src/youtube_notes/cli.py`, `tests/test_notes.py`
