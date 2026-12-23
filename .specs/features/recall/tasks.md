@@ -13,7 +13,7 @@
 - [x] **S2** Flashcard and quiz schema, starts from topic starts, and ascending order - RECALL-05, RECALL-06, RECALL-07, RECALL-11
 - [x] **S3** Pack language, at least one card and one quiz per topic, and the full Markdown layout - RECALL-08, RECALL-09, RECALL-10
 - [x] **S4** Retry an invalid reply once with the error, then fail with nothing written - RECALL-12, RECALL-13
-- [ ] **S5** Batch long packs, require every topic to contribute, and fail the run on a failed batch - RECALL-27, RECALL-28
+- [x] **S5** Batch long packs, require every topic to contribute, and fail the run on a failed batch - RECALL-27, RECALL-28
 - [ ] **S6** Environment settings, missing model or key, and `.env` - RECALL-20, RECALL-21, RECALL-23, RECALL-26
   Where: `src/youtube_notes/cli.py` (reuse `_default_llm`), `tests/test_cli.py`
 - [ ] **S7** Provider error messages - RECALL-25

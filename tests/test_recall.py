@@ -333,3 +333,67 @@ def test_second_invalid_reply_fails_and_writes_nothing(
     assert len(llm.requests) == 2
     assert (out / "study_pack.json").read_bytes() == before
     assert not (out / "recall.md").exists()
+
+
+def _three_topics():
+    return [topic("Graphs", 1.36), topic("Trees", 30.5), topic("Heaps", 61.0)]
+
+
+@pytest.mark.parametrize("req", ["RECALL-27"])
+def test_batch_topics_keeps_every_topic_once_in_order(req):
+    from youtube_notes.notes.models import Topic
+    from youtube_notes.recall.batches import batch_topics
+
+    topics = [Topic.model_validate(t) for t in _three_topics()]
+    big = Topic.model_validate(topic("Big", 90.0, explanation="x" * 500))
+    size = len(json.dumps(topics[0].model_dump(), ensure_ascii=False)) + 2
+
+    assert batch_topics(topics, limit=10_000) == [topics]
+    assert batch_topics(topics, limit=size) == [[t] for t in topics]
+    assert batch_topics(topics, limit=2 * size + 4) == [topics[:2], topics[2:]]
+    assert batch_topics([big] + topics, limit=size * 2 + 4) == [[big], topics[:2], topics[2:]]
+
+
+@pytest.mark.parametrize("req", ["RECALL-27"])
+def test_long_pack_is_batched_and_merged_in_order(req, make_recall_service, workdir):
+    out = seed_pack(workdir, topics=_three_topics())
+    llm = FakeLlmClient([
+        recall_reply([card("G?", 1.36)], [quiz("G", 1.36)]),
+        recall_reply([card("T?", 30.5)], [quiz("T", 30.5)]),
+        recall_reply([card("H?", 61.0)], [quiz("H", 61.0)]),
+    ])
+
+    result = make_recall_service(llm, batch_limit=1).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert len(llm.requests) == 3
+    for request, title in zip(llm.requests, ["Graphs", "Trees", "Heaps"]):
+        sent = request[-1]["content"]
+        assert f'"title": "{title}"' in sent
+        assert sent.count('"title": ') == 1
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert [c["prompt"] for c in pack["flashcards"]] == ["G?", "T?", "H?"]
+    assert [q["stem"] for q in pack["quizzes"]] == ["G", "T", "H"]
+
+
+@pytest.mark.parametrize("req", ["RECALL-28"])
+def test_failed_batch_fails_the_run_and_writes_nothing(req, make_recall_service, workdir):
+    out = seed_pack(workdir, topics=_three_topics())
+    before = (out / "study_pack.json").read_bytes()
+    bad = recall_reply([card("T?", 1.36)], [quiz("T", 1.36)])
+    llm = FakeLlmClient([
+        recall_reply([card("G?", 1.36)], [quiz("G", 1.36)]),
+        bad,
+        bad,
+        recall_reply([card("H?", 61.0)], [quiz("H", 61.0)]),
+    ])
+
+    result = make_recall_service(llm, batch_limit=1).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"The model returned invalid recall items for video {VIDEO_ID}"
+    )
+    assert len(llm.requests) == 3
+    assert (out / "study_pack.json").read_bytes() == before
+    assert not (out / "recall.md").exists()

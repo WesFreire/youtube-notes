@@ -3,8 +3,15 @@ from typing import Callable
 
 from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.llm import LlmClient
-from youtube_notes.notes.models import RecallBatch, StudyPack, Topic
+from youtube_notes.notes.models import (
+    Flashcard,
+    QuizItem,
+    RecallBatch,
+    StudyPack,
+    Topic,
+)
 from youtube_notes.notes.prompts import InvalidReply, parse_reply, retry_messages
+from youtube_notes.recall.batches import RECALL_CHARS, batch_topics
 from youtube_notes.recall.markdown import render_recall
 from youtube_notes.recall.prompts import check_batch, recall_messages
 from youtube_notes.recall.store import RecallStore
@@ -24,9 +31,15 @@ class RecallResult:
 
 
 class RecallService:
-    def __init__(self, llm_factory: Callable[[], LlmClient], store: RecallStore) -> None:
+    def __init__(
+        self,
+        llm_factory: Callable[[], LlmClient],
+        store: RecallStore,
+        batch_limit: int = RECALL_CHARS,
+    ) -> None:
         self.llm_factory = llm_factory
         self.store = store
+        self.batch_limit = batch_limit
 
     def run(self, url: str, force: bool) -> RecallResult:
         try:
@@ -60,12 +73,19 @@ class RecallService:
             pack_bytes = path.read_bytes()
         pack = StudyPack.model_validate_json(pack_bytes)
         llm = self.llm_factory()
-        batch = self._ask(llm, pack.topics, pack.language_code)
+        flashcards: list[Flashcard] = []
+        quizzes: list[QuizItem] = []
+        for topics in batch_topics(pack.topics, self.batch_limit):
+            batch = self._ask(llm, topics, pack.language_code)
+            flashcards += batch.flashcards
+            quizzes += batch.quizzes
+        merged = RecallBatch(
+            flashcards=sorted(flashcards, key=lambda c: c.start),
+            quizzes=sorted(quizzes, key=lambda q: q.start),
+        )
+        check_batch(merged, pack.topics)
         pack = pack.model_copy(
-            update={
-                "flashcards": sorted(batch.flashcards, key=lambda c: c.start),
-                "quizzes": sorted(batch.quizzes, key=lambda q: q.start),
-            }
+            update={"flashcards": merged.flashcards, "quizzes": merged.quizzes}
         )
         self.store.publish(pack, render_recall(pack), force, pack_bytes)
         return RecallResult(ok=True, output_path=f"./output/{video_id}/recall.md")
