@@ -1035,3 +1035,54 @@ def test_notes_invalid_pack_exits_without_regenerating(
     assert llm.requests == []
     assert (out / "study_pack.json").read_text() == contents
     assert (out / "notes.md").read_text() == "old notes"
+
+
+@pytest.mark.parametrize("req", ["REL-48"])
+def test_notes_regenerates_when_pack_language_differs_from_transcript(
+    req, make_notes_service, workdir
+):
+    from conftest import seed_pack
+
+    seed_ingest(workdir, language_code="pt")
+    out = seed_pack(
+        workdir, language_code="en", model="fixture-model", summary="English notes."
+    )
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply("Notas novas.")])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert pack["language_code"] == "pt"
+    assert pack["summary"] == "Notas novas."
+    assert llm.requests
+
+
+@pytest.mark.parametrize("req", ["REL-50"])
+def test_notes_requires_model_before_a_cache_hit(req, make_notes_service, workdir):
+    out = _seed_cached_pack(workdir, summary="Cached summary.")
+    before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm, model=None).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == "Set YOUTUBE_NOTES_MODEL to the model name"
+    assert (out / "study_pack.json").read_bytes() == before
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize("req", ["REL-51"])
+def test_notes_cache_hit_succeeds_without_an_api_key(
+    req, make_notes_service, workdir
+):
+    out = _seed_cached_pack(workdir)
+    before = (out / "study_pack.json").read_bytes()
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm, api_key=None).run(WATCH_URL, force=False)
+
+    assert result.ok
+    assert result.output_path == f"./output/{VIDEO_ID}/notes.md"
+    assert (out / "study_pack.json").read_bytes() == before
+    assert llm.requests == []

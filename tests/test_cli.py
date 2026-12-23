@@ -1003,3 +1003,39 @@ def test_notes_invalid_pack_cli_exits_one_with_refresh_message(
     )
     assert llm.requests == []
     assert (out / "study_pack.json").read_text() == "old pack"
+
+
+@pytest.mark.parametrize("req", ["REL-50"])
+def test_notes_cache_hit_without_model_exits_one(req, workdir, monkeypatch):
+    from conftest import seed_ingest, seed_pack
+
+    seed_ingest(workdir)
+    out = seed_pack(workdir, model="llama3")
+    before = (out / "study_pack.json").read_bytes()
+    monkeypatch.delenv("YOUTUBE_NOTES_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    _forbid_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Set YOUTUBE_NOTES_MODEL to the model name\n"
+    assert (out / "study_pack.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("req", ["REL-51"])
+def test_notes_cache_hit_without_api_key_exits_zero(req, workdir, monkeypatch):
+    from conftest import seed_ingest, seed_pack
+
+    seed_ingest(workdir)
+    out = seed_pack(workdir, model="llama3")
+    (out / "notes.md").write_text("# cached\n")
+    monkeypatch.setenv("YOUTUBE_NOTES_MODEL", "llama3")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    _forbid_openai(monkeypatch)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"./output/{VIDEO_ID}/notes.md\n"
+    assert (out / "notes.md").read_text() == "# cached\n"

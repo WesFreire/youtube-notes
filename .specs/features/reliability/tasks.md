@@ -20,7 +20,7 @@
 - [x] **S4** Notes model miss, `--refresh`/`--force` regenerate, drop recall and PDF, invalid pack - REL-11, REL-13, REL-14, REL-15
   Where: `src/youtube_notes/notes/service.py`, `src/youtube_notes/notes/store.py`, `tests/test_notes.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
-- [ ] **S5** Notes language mismatch regenerates; model is resolved before a hit; a hit skips the API key - REL-48, REL-50, REL-51
+- [x] **S5** Notes language mismatch regenerates; model is resolved before a hit; a hit skips the API key - REL-48, REL-50, REL-51
   Where: `src/youtube_notes/notes/service.py`, `src/youtube_notes/cli.py`, `tests/test_notes.py`
 - [ ] **S6** Recall cache hit, missing `recall.md` rewrite, and store `recall_model` - REL-16, REL-17, REL-21, REL-39
   Where: `src/youtube_notes/recall/service.py`, `src/youtube_notes/recall/store.py`, `tests/test_recall.py`, `tests/conftest.py`

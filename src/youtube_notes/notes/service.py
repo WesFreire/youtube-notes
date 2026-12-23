@@ -179,6 +179,8 @@ class NotesService:
             return NotesResult(ok=False, error_message=NOTES_FAILED)
 
     def _run(self, video_id: str, url: str, force: bool) -> NotesResult:
+        if not self.model:
+            raise MissingSetting("Set YOUTUBE_NOTES_MODEL to the model name")
         transcript, metadata, transcript_bytes = self._read(video_id)
         replace = force
         if not force and self.store.pack_exists(video_id):
@@ -194,10 +196,7 @@ class NotesService:
                     ok=True,
                     output_path=f"{self.output_label}/{video_id}/notes.md",
                 )
-            if pack.model is None or pack.model != self.model:
-                replace = True
-            else:
-                raise OutputExists(video_id)
+            replace = True
         language = transcript.language_code
 
         llm = self.llm_factory()
