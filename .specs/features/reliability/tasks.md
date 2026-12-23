@@ -17,7 +17,7 @@
 - [x] **S3** Notes cache hit, missing `notes.md` rewrite, and store `model` on success - REL-08, REL-09, REL-10, REL-12
   Where: `src/youtube_notes/notes/models.py`, `src/youtube_notes/notes/service.py`, `src/youtube_notes/notes/store.py`, `tests/test_notes.py`, `tests/conftest.py`
   Gate also runs: the whole suite, since `StudyPack` gains optional fields
-- [ ] **S4** Notes model miss, `--refresh`/`--force` regenerate, drop recall and PDF, invalid pack - REL-11, REL-13, REL-14, REL-15
+- [x] **S4** Notes model miss, `--refresh`/`--force` regenerate, drop recall and PDF, invalid pack - REL-11, REL-13, REL-14, REL-15
   Where: `src/youtube_notes/notes/service.py`, `src/youtube_notes/notes/store.py`, `tests/test_notes.py`, `tests/test_cli.py`
   Gate also runs: the whole suite
 - [ ] **S5** Notes language mismatch regenerates; model is resolved before a hit; a hit skips the API key - REL-48, REL-50, REL-51

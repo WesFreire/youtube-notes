@@ -398,8 +398,8 @@ def test_notes_existing_pack_exits_one_with_message(req, use_notes_service, work
 
     assert result.exit_code == 1
     assert result.stderr == (
-        f"Study notes already exist: ./output/{VIDEO_ID}/study_pack.json "
-        "(pass --force to overwrite)\n"
+        f"Study notes for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes notes {WATCH_URL} --refresh\n"
     )
     assert (out / "study_pack.json").read_text() == "old pack"
 
@@ -929,3 +929,77 @@ def test_recall_force_prints_pdf_warning_and_exits_zero(req, use_recall_service,
         f"run youtube-notes export {WATCH_URL} to regenerate\n"
     )
     assert not (out / "study.pdf").exists()
+
+
+@pytest.mark.parametrize("req", ["REL-13"])
+def test_notes_refresh_flag_regenerates_a_matching_pack(
+    req, use_notes_service, workdir
+):
+    from conftest import seed_ingest, seed_pack, summary_reply, topic, topics_reply
+    from fakes import FakeLlmClient
+
+    seed_ingest(workdir)
+    out = seed_pack(workdir, model="fixture-model", summary="Cached summary.")
+    use_notes_service(
+        FakeLlmClient([topics_reply(topic()), summary_reply("Fresh summary.")])
+    )
+
+    result = runner.invoke(app, ["notes", WATCH_URL, "--refresh"])
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.exit_code == 0
+    assert pack["summary"] == "Fresh summary."
+
+
+@pytest.mark.parametrize("req", ["REL-14"])
+def test_notes_refresh_cli_drops_recall_and_pdf_and_warns(
+    req, use_notes_service, workdir
+):
+    from conftest import card, quiz, seed_ingest, seed_pack, summary_reply, topic, topics_reply
+    from fakes import FakeLlmClient
+
+    seed_ingest(workdir)
+    out = seed_pack(
+        workdir, model="fixture-model", flashcards=[card()], quizzes=[quiz()]
+    )
+    (out / "recall.md").write_text("old recall")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    use_notes_service(FakeLlmClient([topics_reply(topic()), summary_reply()]))
+
+    result = runner.invoke(app, ["notes", WATCH_URL, "--refresh"])
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.exit_code == 0
+    assert pack["flashcards"] == []
+    assert pack["quizzes"] == []
+    assert not (out / "recall.md").exists()
+    assert not (out / "study.pdf").exists()
+    assert result.stderr == (
+        f"Warning: removed recall items for {VIDEO_ID}; "
+        f"run youtube-notes recall {WATCH_URL} to regenerate\n"
+        f"Warning: removed PDF for {VIDEO_ID}; "
+        f"run youtube-notes export {WATCH_URL} to regenerate\n"
+    )
+
+
+@pytest.mark.parametrize("req", ["REL-15"])
+def test_notes_invalid_pack_cli_exits_one_with_refresh_message(
+    req, use_notes_service, workdir
+):
+    from conftest import seed_ingest
+    from fakes import FakeLlmClient
+
+    out = seed_ingest(workdir)
+    (out / "study_pack.json").write_text("old pack")
+    llm = FakeLlmClient([])
+    use_notes_service(llm)
+
+    result = runner.invoke(app, ["notes", WATCH_URL])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        f"Study notes for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes notes {WATCH_URL} --refresh\n"
+    )
+    assert llm.requests == []
+    assert (out / "study_pack.json").read_text() == "old pack"

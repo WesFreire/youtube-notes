@@ -628,8 +628,8 @@ def test_existing_pack_without_force_is_refused_without_request(
 
     assert not result.ok
     assert result.error_message == (
-        f"Study notes already exist: ./output/{VIDEO_ID}/study_pack.json "
-        "(pass --force to overwrite)"
+        f"Study notes for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes notes {WATCH_URL} --refresh"
     )
     assert llm.requests == []
     assert (out / "study_pack.json").read_text() == "old pack"
@@ -948,3 +948,90 @@ def test_notes_success_stores_model_name(req, make_notes_service, workdir):
     pack = json.loads((workdir / "output" / VIDEO_ID / "study_pack.json").read_text())
     assert result.ok
     assert pack["model"] == "fixture-model"
+
+
+@pytest.mark.parametrize("model", [None, "other-model"])
+@pytest.mark.parametrize("req", ["REL-11"])
+def test_notes_regenerates_when_model_is_missing_or_different(
+    req, model, make_notes_service, workdir
+):
+    from conftest import seed_pack
+
+    seed_ingest(workdir)
+    fields = {} if model is None else {"model": model}
+    out = seed_pack(workdir, summary="Old summary.", **fields)
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply("New summary.")])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert pack["summary"] == "New summary."
+    assert pack["model"] == "fixture-model"
+    assert llm.requests
+
+
+@pytest.mark.parametrize("req", ["REL-13"])
+def test_notes_force_regenerates_a_matching_pack(req, make_notes_service, workdir):
+    out = _seed_cached_pack(workdir, summary="Cached summary.")
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply("Fresh summary.")])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=True)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert pack["summary"] == "Fresh summary."
+    assert llm.requests
+
+
+@pytest.mark.parametrize("req", ["REL-14"])
+def test_notes_refresh_drops_recall_and_pdf_and_warns(
+    req, make_notes_service, workdir
+):
+    from conftest import card, quiz
+
+    out = _seed_cached_pack(
+        workdir, flashcards=[card()], quizzes=[quiz()]
+    )
+    (out / "recall.md").write_text("old recall")
+    (out / "study.pdf").write_bytes(b"%PDF old")
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=True)
+
+    pack = json.loads((out / "study_pack.json").read_text())
+    assert result.ok
+    assert pack["flashcards"] == []
+    assert pack["quizzes"] == []
+    assert not (out / "recall.md").exists()
+    assert not (out / "study.pdf").exists()
+    assert result.warnings == [
+        f"Warning: removed recall items for {VIDEO_ID}; "
+        f"run youtube-notes recall {WATCH_URL} to regenerate",
+        PDF_WARNING,
+    ]
+
+
+@pytest.mark.parametrize(
+    "contents",
+    ["old pack", '{"topics": []}'],
+)
+@pytest.mark.parametrize("req", ["REL-15"])
+def test_notes_invalid_pack_exits_without_regenerating(
+    req, contents, make_notes_service, workdir
+):
+    out = seed_ingest(workdir)
+    (out / "study_pack.json").write_text(contents)
+    (out / "notes.md").write_text("old notes")
+    llm = FakeLlmClient([])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Study notes for video {VIDEO_ID} are invalid; "
+        f"run youtube-notes notes {WATCH_URL} --refresh"
+    )
+    assert llm.requests == []
+    assert (out / "study_pack.json").read_text() == contents
+    assert (out / "notes.md").read_text() == "old notes"

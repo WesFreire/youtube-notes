@@ -28,6 +28,10 @@ class InvalidStudyNotes(Exception):
     pass
 
 
+class InvalidPack(Exception):
+    pass
+
+
 class NoTranscript(Exception):
     pass
 
@@ -144,6 +148,12 @@ class NotesService:
         except InvalidStudyNotes:
             message = f"The model returned invalid study notes for video {video_id}"
             return NotesResult(ok=False, error_message=message)
+        except InvalidPack:
+            message = (
+                f"Study notes for video {video_id} are invalid; "
+                f"run youtube-notes notes {url} --refresh"
+            )
+            return NotesResult(ok=False, error_message=message)
         except OutputExists:
             message = (
                 f"Study notes already exist: ./output/{video_id}/study_pack.json "
@@ -170,8 +180,12 @@ class NotesService:
 
     def _run(self, video_id: str, url: str, force: bool) -> NotesResult:
         transcript, metadata, transcript_bytes = self._read(video_id)
+        replace = force
         if not force and self.store.pack_exists(video_id):
-            hit = self._cache_hit(video_id, transcript.language_code)
+            pack = self._load_pack(video_id)
+            if pack is None or not pack.topics:
+                raise InvalidPack()
+            hit = self._matching_pack(pack, transcript.language_code)
             if hit is not None:
                 notes_path = self.store.output_root / video_id / "notes.md"
                 if not notes_path.is_file():
@@ -180,7 +194,10 @@ class NotesService:
                     ok=True,
                     output_path=f"{self.output_label}/{video_id}/notes.md",
                 )
-            raise OutputExists(video_id)
+            if pack.model is None or pack.model != self.model:
+                replace = True
+            else:
+                raise OutputExists(video_id)
         language = transcript.language_code
 
         llm = self.llm_factory()
@@ -207,7 +224,7 @@ class NotesService:
         )
         warnings = []
         dropped_recall, dropped_pdf = self.store.publish(
-            pack, render_markdown(pack), force, transcript_bytes
+            pack, render_markdown(pack), replace, transcript_bytes
         )
         if dropped_recall:
             warnings.append(
@@ -225,14 +242,14 @@ class NotesService:
             warnings=warnings,
         )
 
-    def _cache_hit(self, video_id: str, language_code: str) -> StudyPack | None:
+    def _load_pack(self, video_id: str) -> StudyPack | None:
         path = self.store.output_root / video_id / "study_pack.json"
         try:
-            pack = StudyPack.model_validate_json(path.read_text())
+            return StudyPack.model_validate_json(path.read_text())
         except (OSError, ValueError):
             return None
-        if not pack.topics:
-            return None
+
+    def _matching_pack(self, pack: StudyPack, language_code: str) -> StudyPack | None:
         if pack.model is None or pack.model != self.model:
             return None
         if pack.language_code != language_code:
