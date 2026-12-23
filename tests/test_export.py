@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import VIDEO_ID, WATCH_URL, card, pdf_text, quiz, seed_recall_pack, topic
+from conftest import VIDEO_ID, WATCH_URL, card, pdf_text, quiz, seed_pack, seed_recall_pack, topic
 
 
 @pytest.mark.parametrize("req", ["PDF-01"])
@@ -230,3 +230,77 @@ def test_items_have_time_and_link_and_answers_come_last(req, make_export_service
     assert ordered(answers, ["Nós e arestas.", "Последовательность."])
     assert "A. Nós — Grafos ligam nós." in answers
     assert "B. Цикл — Замкнутый путь." in answers
+
+
+def assert_no_pdf(workdir):
+    assert not list((workdir).rglob("*.pdf"))
+
+
+@pytest.mark.parametrize("req", ["PDF-09"])
+def test_missing_study_pack_fails_with_notes_hint(req, make_export_service, workdir):
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"No study notes found for video {VIDEO_ID}; run youtube-notes notes {WATCH_URL} first"
+    )
+    assert_no_pdf(workdir)
+    assert not (workdir / "output").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["not json", '{"video_id": "x"}', None],
+    ids=["not-json", "missing-fields", "zero-topics"],
+)
+@pytest.mark.parametrize("req", ["PDF-10"])
+def test_invalid_study_pack_fails_with_force_hint(req, content, make_export_service, workdir):
+    out = seed_recall_pack(workdir, topics=[])
+    if content is not None:
+        (out / "study_pack.json").write_text(content)
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"Study notes for video {VIDEO_ID} are invalid; run youtube-notes notes {WATCH_URL} --force"
+    )
+    assert_no_pdf(workdir)
+
+
+@pytest.mark.parametrize("url", ["https://example.com/watch?v=dQw4w9WgXcQ", "not a url"])
+@pytest.mark.parametrize("req", ["PDF-13"])
+def test_invalid_url_fails(req, url, make_export_service, workdir):
+    seed_recall_pack(workdir)
+
+    result = make_export_service().run(url, force=False)
+
+    assert not result.ok
+    assert result.error_message == "Invalid YouTube video URL"
+    assert_no_pdf(workdir)
+
+
+@pytest.mark.parametrize(
+    "lists", [{"flashcards": []}, {"quizzes": []}, {"flashcards": [], "quizzes": []}]
+)
+@pytest.mark.parametrize("req", ["PDF-15"])
+def test_missing_recall_items_fails_with_recall_hint(req, lists, make_export_service, workdir):
+    seed_recall_pack(workdir, **lists)
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert result.error_message == (
+        f"No recall items found for video {VIDEO_ID}; run youtube-notes recall {WATCH_URL} first"
+    )
+    assert_no_pdf(workdir)
+
+
+@pytest.mark.parametrize("req", ["PDF-15"])
+def test_pack_without_recall_keys_fails_with_recall_hint(req, make_export_service, workdir):
+    seed_pack(workdir)
+
+    result = make_export_service().run(WATCH_URL, force=False)
+
+    assert result.error_message.startswith(f"No recall items found for video {VIDEO_ID}")
+    assert_no_pdf(workdir)

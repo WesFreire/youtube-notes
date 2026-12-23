@@ -5,10 +5,22 @@ from pypdf import PdfReader
 
 from youtube_notes.export.pdf import render_pdf
 from youtube_notes.export.store import ExportStore
-from youtube_notes.ingest.urls import parse_video_id
+from youtube_notes.ingest.urls import InvalidVideoUrl, parse_video_id
 from youtube_notes.notes.models import StudyPack
 
 EXPORT_FAILED = "PDF export failed"
+
+
+class NoStudyPack(Exception):
+    pass
+
+
+class InvalidStudyPack(Exception):
+    pass
+
+
+class NoRecallItems(Exception):
+    pass
 
 
 @dataclass
@@ -23,22 +35,54 @@ class ExportService:
         self.store = store
 
     def run(self, url: str, force: bool) -> ExportResult:
-        video_id = parse_video_id(url)
+        try:
+            video_id = parse_video_id(url)
+        except InvalidVideoUrl:
+            return ExportResult(ok=False, error_message="Invalid YouTube video URL")
         try:
             return self._run(video_id, force)
+        except NoStudyPack:
+            message = (
+                f"No study notes found for video {video_id}; "
+                f"run youtube-notes notes {url} first"
+            )
+        except InvalidStudyPack:
+            message = (
+                f"Study notes for video {video_id} are invalid; "
+                f"run youtube-notes notes {url} --force"
+            )
+        except NoRecallItems:
+            message = (
+                f"No recall items found for video {video_id}; "
+                f"run youtube-notes recall {url} first"
+            )
         except Exception:
-            return ExportResult(ok=False, error_message=EXPORT_FAILED)
+            message = EXPORT_FAILED
+        return ExportResult(ok=False, error_message=message)
 
     def _run(self, video_id: str, force: bool) -> ExportResult:
-        path = self.store.pack_path(video_id)
-        with self.store.transcripts.lock(video_id):
-            pack_bytes = path.read_bytes()
-            pack = StudyPack.model_validate_json(pack_bytes)
+        pack, pack_bytes = self._read(video_id)
+        if not pack.flashcards or not pack.quizzes:
+            raise NoRecallItems()
         pdf_bytes = render_pdf(pack)
         if not _readable(pdf_bytes, pack.title):
             return ExportResult(ok=False, error_message=EXPORT_FAILED)
         self.store.publish(video_id, pdf_bytes, pack_bytes)
         return ExportResult(ok=True, output_path=f"./output/{video_id}/study.pdf")
+
+    def _read(self, video_id: str) -> tuple[StudyPack, bytes]:
+        path = self.store.pack_path(video_id)
+        if not path.is_file():
+            raise NoStudyPack()
+        with self.store.transcripts.lock(video_id):
+            if not path.is_file():
+                raise NoStudyPack()
+            try:
+                pack_bytes = path.read_bytes()
+                pack = StudyPack.model_validate_json(pack_bytes)
+            except (OSError, ValueError) as error:
+                raise InvalidStudyPack() from error
+        return pack, pack_bytes
 
 
 def _readable(pdf_bytes: bytes, title: str) -> bool:

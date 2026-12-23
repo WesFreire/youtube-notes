@@ -805,3 +805,34 @@ def test_export_prints_pdf_path_and_exits_zero(req, use_export_service, workdir)
     assert result.stdout == f"./output/{VIDEO_ID}/study.pdf\n"
     assert result.stderr == ""
     assert (out / "study.pdf").is_file()
+
+
+@pytest.mark.parametrize(
+    "req,seed,url,message",
+    [
+        ("PDF-09", None, WATCH_URL,
+         f"No study notes found for video {VIDEO_ID}; run youtube-notes notes {WATCH_URL} first"),
+        ("PDF-10", "bad", WATCH_URL,
+         f"Study notes for video {VIDEO_ID} are invalid; run youtube-notes notes {WATCH_URL} --force"),
+        ("PDF-13", "ok", "https://example.com/x", "Invalid YouTube video URL"),
+        ("PDF-15", "no_recall", WATCH_URL,
+         f"No recall items found for video {VIDEO_ID}; run youtube-notes recall {WATCH_URL} first"),
+    ],
+)
+def test_export_errors_exit_one_with_message(req, seed, url, message, use_export_service, workdir):
+    from conftest import seed_pack, seed_recall_pack
+
+    if seed == "ok":
+        seed_recall_pack(workdir)
+    elif seed == "no_recall":
+        seed_pack(workdir)
+    elif seed == "bad":
+        (seed_recall_pack(workdir) / "study_pack.json").write_text("{}")
+    use_export_service()
+
+    result = runner.invoke(app, ["export", url])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == message + "\n"
+    assert not list(workdir.rglob("*.pdf"))
