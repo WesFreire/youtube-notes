@@ -920,3 +920,31 @@ def test_recall_regenerates_partial_items(
     assert [c["prompt"] for c in pack["flashcards"]] == ["New?"]
     assert [q["stem"] for q in pack["quizzes"]] == ["New"]
     assert llm.requests
+
+
+@pytest.mark.parametrize("req", ["REL-43"])
+def test_failed_recall_refresh_leaves_previous_items(
+    req, make_recall_service, workdir, monkeypatch
+):
+    out = _seed_cached_recall(workdir)
+    pack_before = (out / "study_pack.json").read_bytes()
+    _fail_placing_recall_md(monkeypatch)
+    llm = FakeLlmClient([recall_reply([card("New?", 1.36)], [quiz("New", 1.36)])])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=True)
+
+    assert not result.ok
+    assert (out / "study_pack.json").read_bytes() == pack_before
+    assert (out / "recall.md").read_text() == "# cached recall\n"
+
+
+@pytest.mark.parametrize("req", ["REL-44"])
+def test_recall_sends_no_extra_validation_retry(req, make_recall_service, workdir):
+    seed_pack(workdir)
+    bad = recall_reply(quizzes=[])
+    llm = FakeLlmClient([bad, bad, recall_reply()])
+
+    result = make_recall_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert len(llm.requests) == 2

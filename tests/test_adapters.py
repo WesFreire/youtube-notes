@@ -354,3 +354,22 @@ def test_caption_list_does_not_retry_blocked_request(req):
         client.list_tracks(VID)
 
     assert api.calls == 1
+
+
+@pytest.mark.parametrize("req", ["REL-44"])
+def test_llm_client_keeps_sdk_default_retries(req, monkeypatch):
+    import openai
+
+    from youtube_notes.notes.llm import OpenAICompatibleClient
+
+    captured = {}
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            self.chat = type("Chat", (), {"completions": _FakeCompletions(_response("{}", "stop"))})()
+
+    monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
+    OpenAICompatibleClient(_settings())
+
+    assert "max_retries" not in captured

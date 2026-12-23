@@ -38,7 +38,7 @@
   Gate also runs: the whole suite
 - [x] **S11** Auto-generated caption warning, ingest retries, retry exhaustion, no retry on permanent errors - REL-32, REL-33, REL-34, REL-35
   Where: `src/youtube_notes/ingest/captions.py`, `src/youtube_notes/ingest/service.py`, `src/youtube_notes/cli.py`, `tests/test_adapters.py`, `tests/test_ingest.py`
-- [ ] **S12** Failed refresh leaves previous files; LLM retries stay as they are - REL-41, REL-42, REL-43, REL-44
+- [x] **S12** Failed refresh leaves previous files; LLM retries stay as they are - REL-41, REL-42, REL-43, REL-44
   Where: `src/youtube_notes/ingest/store.py`, `src/youtube_notes/notes/store.py`, `src/youtube_notes/recall/store.py`, `tests/test_ingest.py`, `tests/test_notes.py`, `tests/test_recall.py`
 - [ ] **S13** Missing API key on a miss; blocked and age-restricted ingest errors stay - REL-45, REL-46, REL-47
   Where: `src/youtube_notes/notes/service.py`, `src/youtube_notes/recall/service.py`, `src/youtube_notes/ingest/service.py`, `tests/test_notes.py`, `tests/test_recall.py`, `tests/test_ingest.py`

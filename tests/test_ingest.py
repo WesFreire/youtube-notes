@@ -619,3 +619,22 @@ def test_ingest_timeout_exhaustion_fails_and_keeps_previous_files(
     assert not result.ok
     assert result.error_message == "Ingest failed"
     assert (out / "transcript.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("req", ["REL-41"])
+def test_failed_ingest_refresh_leaves_previous_directory(
+    req, make_service, workdir
+):
+    from conftest import seed_ingest
+    from fakes import FakeCaptionClient
+    from youtube_notes.ingest.captions import NoTranscript
+
+    out = seed_ingest(workdir)
+    (out / "notes.md").write_text("old notes")
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    result = make_service(captions=FakeCaptionClient(error=NoTranscript())).run(
+        WATCH_URL, None, True
+    )
+
+    assert not result.ok
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before

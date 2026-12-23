@@ -950,6 +950,35 @@ def test_notes_success_stores_model_name(req, make_notes_service, workdir):
     assert pack["model"] == "fixture-model"
 
 
+@pytest.mark.parametrize("req", ["REL-42"])
+def test_failed_notes_refresh_leaves_previous_pack_and_notes(
+    req, make_notes_service, workdir, monkeypatch
+):
+    out = _seed_cached_pack(workdir)
+    (out / "notes.md").write_text("old notes")
+    pack_before = (out / "study_pack.json").read_bytes()
+    _fail_placing_notes_md(monkeypatch)
+    llm = FakeLlmClient([topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=True)
+
+    assert not result.ok
+    assert (out / "study_pack.json").read_bytes() == pack_before
+    assert (out / "notes.md").read_text() == "old notes"
+
+
+@pytest.mark.parametrize("req", ["REL-44"])
+def test_notes_sends_no_extra_validation_retry(req, make_notes_service, workdir):
+    seed_ingest(workdir)
+    bad = LlmReply(content="nope", finish_reason="stop")
+    llm = FakeLlmClient([bad, bad, topics_reply(topic()), summary_reply()])
+
+    result = make_notes_service(llm).run(WATCH_URL, force=False)
+
+    assert not result.ok
+    assert len(llm.requests) == 2
+
+
 @pytest.mark.parametrize("model", [None, "other-model"])
 @pytest.mark.parametrize("req", ["REL-11"])
 def test_notes_regenerates_when_model_is_missing_or_different(
